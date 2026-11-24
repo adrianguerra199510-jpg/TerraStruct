@@ -10,7 +10,7 @@ import { WallInput, WallType, WALL_TYPES, defaultWall } from '../src/core/wallTy
 import { analyzeWall, WallResults } from '../src/core/wall';
 import { PileInput, PileKind, defaultPileInput } from '../src/core/pileTypes';
 import { analyzePile, autoSizePile, PileResults } from '../src/core/pile';
-import { SlopeInput, SlopeResults, analyzeSlope, defaultSlope, SLOPE_METHODS } from '../src/core/slope';
+import { SlopeInput, SlopeResults, analyzeSlope, defaultSlope, SLOPE_METHODS, surfaceLabel } from '../src/core/slope';
 import { slopeSectionSvg } from '../src/draw/slopeDraw';
 import { footingPresetPoly } from '../src/core/shapes';
 import { makeFmt, UnitSystem, Fmt } from '../src/core/units';
@@ -200,7 +200,7 @@ export function summarize(kind: Kind, inp: AnyInput, res: AnyResults, units: Uni
     for (const c of r.cases) {
       const cr = c.critical;
       key[`FS ${c.case.name}`] = cr
-        ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : '—'}; círculo (${fmt.d(cr.circle.xc, 2)}; ${fmt.d(cr.circle.yc, 2)}) R = ${fmt.d(cr.circle.R, 2)} m`
+        ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : '—'}; ${surfaceLabel(cr)}`
         : 'sin superficie válida';
     }
   } else {

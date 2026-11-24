@@ -14,7 +14,7 @@ function simple(H: number, beta: number, L: SlopeLayer[], o: Partial<SlopeInput>
     loads: [],
     cases: [{ id: 's', name: 'Estático', kh: 0, kv: 0, FSmin: 1.5, water: false }],
     search: { ...base.search, nEntry: 24, nExit: 24, nRadius: 10, minDepth: 0.3, auto: true },
-    manual: { on: false, xc: 0, yc: 0, R: 0 },
+    manual: { on: false, kind: 'circle', xc: 0, yc: 0, R: 0, pts: [] },
     ...o,
   };
 }
@@ -70,7 +70,7 @@ describe('estabilidad de taludes', () => {
     const ra = analyzeSlope(a), rb = analyzeSlope(b);
     expect(rb.mirrored).toBe(true);
     expect(rb.cases[0].critical!.F).toBeCloseTo(ra.cases[0].critical!.F, 4);
-    expect(rb.cases[0].critical!.circle.xc).toBeCloseTo(-ra.cases[0].critical!.circle.xc, 4);
+    expect(rb.cases[0].critical!.circle!.xc).toBeCloseTo(-ra.cases[0].critical!.circle!.xc, 4);
   });
 
   it('el agua, la sobrecarga y el sismo reducen el FS', () => {
@@ -107,12 +107,12 @@ describe('estabilidad de taludes', () => {
     const r = analyzeSlope(simple(8, 40, [layer({ c: 12, phi: 25 })]));
     const c = r.cases[0].critical!;
     const ld = { kh: 0, kv: 0 };
-    const F = fsBishop(c.slices.map((s) => ({ ...s, x: s.x })), { ...c.circle }, ld);
+    const F = fsBishop(c.slices.map((s) => ({ ...s, x: s.x })), { ...c.circle! }, ld);
     const num = c.slices.reduce((a, s) => a + (s.c * s.b + (s.W + s.Q - s.u * s.b) * Math.tan(s.phi)) / mAlpha(s, F), 0);
     const den = c.slices.reduce((a, s) => a + (s.W + s.Q) * Math.sin(s.alpha), 0);
     expect(num / den).toBeCloseTo(F, 4);
     expect(fsJanbu0(c.slices, ld)).toBeCloseTo(c.fs.janbu0, 6);
-    expect(spencer(c.slices, c.circle, ld)!.F).toBeCloseTo(c.fs.spencer!, 4);
+    expect(spencer(c.slices, { x: c.circle!.xc, y: c.circle!.yc }, ld)!.F).toBeCloseTo(c.fs.spencer!, 4);
   });
 });
 
@@ -145,5 +145,94 @@ describe('taludes: memoria, proyecto y servidor MCP', () => {
     expect(normalizeProject({}).slopes).toEqual([]);
     const doc = reportForProject(q, makeFmt('SI'));
     expect(JSON.stringify(doc.blocks)).toContain('Estabilidad del talud');
+  });
+});
+
+describe('superficies no circulares', () => {
+  const weak = (mirror = false): SlopeInput => {
+    const base = simple(10, Math.atan(0.5) * 180 / Math.PI, [
+      layer({ id: 'a', name: 'Arcilla firme', c: 30, phi: 30, gamma: 19, gammaSat: 19, bottom: [{ x: -40, y: -2 }, { x: 80, y: -2 }] }),
+      layer({ id: 'b', name: 'Estrato débil', c: 2, phi: 8, gamma: 18, gammaSat: 18, bottom: [{ x: -40, y: -2.6 }, { x: 80, y: -2.6 }] }),
+      layer({ id: 'c', name: 'Arena densa', c: 50, phi: 35, gamma: 20, gammaSat: 20 }),
+    ]);
+    const s: SlopeInput = { ...base, search: { ...base.search, method: 'spencer', shape: 'noncircular', nVertices: 8, block: true } };
+    if (!mirror) return s;
+    const m = (p: { x: number; y: number }[]) => p.map((q) => ({ x: -q.x, y: q.y })).reverse();
+    return { ...s, surface: m(s.surface), layers: s.layers.map((l) => ({ ...l, bottom: m(l.bottom) })) };
+  };
+
+  it('deslizamiento plano: Janbu y Spencer dan exactamente tanφ / tanα', () => {
+    const s = simple(10, Math.atan(0.5) * 180 / Math.PI, [layer({ c: 0, phi: 30 })]);
+    // plano de la cresta (x = −10, y = 10) al pie (x = 20, y = 0): α = atan(10/30)
+    const inp: SlopeInput = { ...s, manual: { on: true, kind: 'poly', xc: 0, yc: 0, R: 0, pts: [{ x: -10, y: 10 }, { x: 20, y: 0 }] } };
+    const m = analyzeSlope(inp).cases[0].manual!;
+    const exact = Math.tan(30 * Math.PI / 180) / (10 / 30);
+    expect(m.kind).toBe('poly');
+    expect(m.fs.janbu0).toBeCloseTo(exact, 6);
+    expect(m.fs.f0).toBeCloseTo(1, 9); // sin curvatura no hay corrección
+    expect(m.fs.spencer!).toBeCloseTo(exact, 3);
+  });
+
+  it('Spencer no depende del punto de momentos en una superficie no circular', () => {
+    const c = analyzeSlope(weak()).cases[0].critical!;
+    expect(c.kind).toBe('poly');
+    const ld = { kh: 0, kv: 0 };
+    const a = spencer(c.slices, { x: 0, y: 30 }, ld, 1.2)!;
+    const b = spencer(c.slices, { x: 25, y: 12 }, ld, 1.2)!;
+    expect(a.F).toBeCloseTo(b.F, 4);
+    expect(a.F).toBeCloseTo(c.fs.spencer!, 3);
+  });
+
+  it('un estrato débil delgado: la superficie no circular lo sigue y da un FS mucho menor que el círculo', () => {
+    const nc = weak();
+    const rc = analyzeSlope({ ...nc, search: { ...nc.search, shape: 'circular' } }).cases[0].critical!;
+    const t0 = Date.now();
+    const rn = analyzeSlope(nc).cases[0].critical!;
+    const ms = Date.now() - t0;
+    expect(rn.kind).toBe('poly');
+    expect(rn.F).toBeLessThan(0.85 * rc.F);
+    // buena parte de la base corre por el estrato débil (índice 1)
+    const inWeak = rn.slices.filter((s) => s.layer === 1).reduce((a, s) => a + s.b, 0);
+    const total = rn.slices.reduce((a, s) => a + s.b, 0);
+    expect(inWeak / total).toBeGreaterThan(0.35);
+    expect(ms).toBeLessThan(15000);
+  });
+
+  it('el resultado no circular no depende del sentido del talud', () => {
+    const a = analyzeSlope(weak()).cases[0].critical!;
+    const b = analyzeSlope(weak(true)).cases[0].critical!;
+    expect(b.F).toBeCloseTo(a.F, 4);
+  });
+
+  it('arcilla homogénea φ = 0 sobre base firme: la superficie no circular queda muy cerca del círculo crítico', () => {
+    // (sin base firme el mecanismo crítico se profundiza hasta el borde del modelo, tipo Prandtl, y no es comparable)
+    const s = simple(10, Math.atan(0.5) * 180 / Math.PI, [
+      layer({ c: 40, phi: 0, bottom: [{ x: -40, y: -1 }, { x: 80, y: -1 }] }),
+      layer({ id: 'r', name: 'Roca', c: 500, phi: 40, bedrock: true }),
+    ]);
+    const circ = analyzeSlope(s).cases[0].critical!.F;
+    const non = analyzeSlope({ ...s, search: { ...s.search, method: 'spencer', shape: 'noncircular' } }).cases[0].critical!.F;
+    expect(non).toBeLessThanOrEqual(circ + 1e-9);
+    expect(non / circ).toBeGreaterThan(0.93);
+  });
+
+  it('la memoria de una superficie no circular incluye vértices, eje de giro y sumas sin NaN', async () => {
+    const { buildSlopeReport } = await import('../src/report/slopeReport');
+    const { makeFmt } = await import('../src/core/units');
+    const { defaultInfo } = await import('../src/state');
+    for (const mirror of [false, true]) {
+      const inp = weak(mirror);
+      const res = analyzeSlope(inp);
+      const d = buildSlopeReport(inp, res, makeFmt('SI'), defaultInfo());
+      const txt = JSON.stringify(d.blocks);
+      expect(txt).toContain('Vértices de la superficie crítica');
+      expect(txt).toContain('Eje de giro');
+      expect(txt).not.toContain('NaN');
+      expect(txt).not.toContain('undefined');
+      // la tabla de dovelas reproduce el F de Bishop generalizado
+      const p = d.blocks.find((b: any) => b.t === 'p' && String(b.text).startsWith('Bishop: F =')) as any;
+      const m = String(p.text).match(/= ([\d.]+) [≥<]/);
+      expect(parseFloat(m![1])).toBeCloseTo(res.cases[0].critical!.fs.bishop, 2);
+    }
   });
 });

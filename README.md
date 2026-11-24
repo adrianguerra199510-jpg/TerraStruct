@@ -17,9 +17,9 @@ Aplicación para el **análisis y diseño de fundaciones, pilotes, muros de rete
 - Volcamiento, deslizamiento, presión de contacto, capacidad portante (Meyerhof/Vesic) y diseño estructural por elemento.
 
 **Estabilidad de taludes**
-- Equilibrio límite con superficies **circulares** y método de las dovelas: **Bishop simplificado**, **Spencer** (fuerzas y momentos), **Janbu simplificado** (con f0) y **Fellenius**.
+- Equilibrio límite con superficies **circulares** y **no circulares** (poligonales) y método de las dovelas: **Bishop simplificado**, **Spencer** (fuerzas y momentos), **Janbu simplificado** (con f0) y **Fellenius**.
 - Superficie del terreno y estratos con contornos poligonales libres (incluido estrato **impenetrable**), **línea piezométrica**, **sobrecargas** y casos **sísmicos pseudoestáticos** (kh, kv), cada uno con su FS mínimo.
-- Búsqueda automática de la superficie crítica (malla de entradas, salidas y radios, con afinamiento local), mapa de superficies por FS y círculo definido por el usuario.
+- Búsqueda automática de la superficie crítica (malla de entradas, salidas y radios, con afinamiento local); en modo no circular, los círculos críticos y superficies de bloque por los contactos entre estratos se optimizan vértice a vértice (admisibilidad cinemática y mα ≥ 0.2). Mapa de superficies por FS y superficie del usuario (círculo o poligonal).
 
 **Memoria de cálculo**: carátula, contenido, hipótesis, fórmulas con valores sustituidos, tablas, figuras y cuadro de armado. Por elemento o del proyecto completo. Unidades SI (kN, kPa, MPa) o técnicas (tonf, kgf/cm²).
 
@@ -32,11 +32,11 @@ Los datos se guardan automáticamente en el navegador y se pueden exportar/abrir
 
 ## Verificación del motor
 
-`npm test` incluye comparaciones contra soluciones analíticas (presiones con excentricidad, momentos de zapata, Ka de Coulomb y Mononobe–Okabe contra el método de cuña de prueba, equilibrio de la presión de base en muros, números de estabilidad de Taylor y talud infinito en taludes, etc.).
+`npm test` incluye comparaciones contra soluciones analíticas (presiones con excentricidad, momentos de zapata, Ka de Coulomb y Mononobe–Okabe contra el método de cuña de prueba, equilibrio de la presión de base en muros, números de estabilidad de Taylor, talud infinito y deslizamiento plano en taludes, etc.).
 
 ## Limitaciones
 
-La estabilidad de taludes solo considera superficies circulares y no incluye refuerzos (anclajes, clavos, geosintéticos). No incluye asentamientos de zapatas, zapatas sobre base elástica ni diseño sísmico de la estructura. Es una ayuda de cálculo: los resultados deben ser revisados y avalados por un ingeniero responsable.
+La estabilidad de taludes no incluye refuerzos (anclajes, clavos, geosintéticos) ni análisis de desplazamientos (Newmark). No incluye asentamientos de zapatas, zapatas sobre base elástica ni diseño sísmico de la estructura. Es una ayuda de cálculo: los resultados deben ser revisados y avalados por un ingeniero responsable.
 
 ## Servidor MCP (usar TerraStruct desde Claude)
 

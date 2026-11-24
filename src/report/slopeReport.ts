@@ -1,4 +1,4 @@
-import { SlopeInput, SlopeResults, SLOPE_METHODS, mAlpha, GAMMA_W } from '../core/slope';
+import { SlopeInput, SlopeResults, SLOPE_METHODS, mAlpha, GAMMA_W, surfaceLabel } from '../core/slope';
 import { Fmt } from '../core/units';
 import { ProjectInfo } from '../state';
 import { DocBuilder, ReportDoc } from './model';
@@ -17,7 +17,7 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
   d.h1('Generalidades');
   d.h2('Objeto y alcance');
   d.p(
-    `Esta memoria presenta el análisis de estabilidad del talud «${inp.name}» por equilibrio límite, con superficies de falla circulares y el método de las dovelas. Para cada caso de carga se busca la superficie de menor factor de seguridad con el método de ${mLabel} y, sobre ella, se calculan además los factores de seguridad de Fellenius, Bishop simplificado, Janbu simplificado y Spencer. El factor de seguridad se compara con el mínimo exigido en cada caso.`,
+    `Esta memoria presenta el análisis de estabilidad del talud «${inp.name}» por equilibrio límite, con superficies de falla ${inp.search.shape === 'noncircular' ? 'circulares y no circulares (poligonales)' : 'circulares'} y el método de las dovelas. Para cada caso de carga se busca la superficie de menor factor de seguridad con el método de ${mLabel} y, sobre ella, se calculan además los factores de seguridad de Fellenius, Bishop simplificado, Janbu simplificado y Spencer. El factor de seguridad se compara con el mínimo exigido en cada caso.`,
     { align: 'justify' },
   );
   d.h2('Normas y referencias');
@@ -32,7 +32,9 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
   d.h2('Hipótesis de cálculo');
   d.bullets([
     'Problema plano (deformación plana), por metro de ancho del talud. Suelo rígido-plástico con criterio de Mohr–Coulomb τ = c′ + (σ − u)·tanφ′; con φ = 0, c es la resistencia no drenada su.',
-    'Superficies de falla circulares. La masa deslizante se divide en dovelas verticales de igual ancho; las propiedades de la base son las del estrato en el centro de la base.',
+    inp.search.shape === 'noncircular'
+      ? 'Superficies de falla circulares y poligonales. Las poligonales deben ser cinemáticamente admisibles: la inclinación de la base no aumenta de la entrada a la salida. La masa deslizante se divide en dovelas verticales (con un borde en cada vértice); las propiedades de la base son las del estrato en el centro de la base.'
+      : 'Superficies de falla circulares. La masa deslizante se divide en dovelas verticales de igual ancho; las propiedades de la base son las del estrato en el centro de la base.',
     'El factor de seguridad es el mismo en toda la superficie: F = resistencia al corte disponible / resistencia movilizada.',
     'La presión de poros en la base es u = γw·hw, con hw la altura vertical del nivel freático (línea piezométrica) sobre el centro de la base. Bajo el nivel freático se usa γsat; sobre él, γ. El agua libre sobre la superficie se considera como carga vertical.',
     'Las sobrecargas son verticales y uniformes sobre la superficie. En los casos sísmicos, kh·W actúa horizontalmente hacia el pie del talud en el centro de gravedad de cada dovela y kv·W verticalmente (positivo hacia arriba).',
@@ -66,6 +68,7 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
   d.kv(
     [
       ['Método de búsqueda', mLabel],
+      ['Forma de las superficies', inp.search.shape === 'noncircular' ? `no circulares: círculos críticos convertidos en poligonales de ${inp.search.nVertices} tramos${inp.search.block ? ' y superficies de bloque por los contactos entre estratos' : ''}, optimizados vértice a vértice` : 'circulares'],
       ['Malla', `${inp.search.nEntry} entradas × ${inp.search.nExit} salidas × ${inp.search.nRadius} radios${inp.search.refine ? ', afinada con búsqueda local' : ''}`],
       ['Zona de entrada', inp.search.auto ? 'toda la superficie' : `x = ${f(inp.search.entry.x1, 2)} a ${f(inp.search.entry.x2, 2)} m`],
       ['Zona de salida', inp.search.auto ? 'toda la superficie' : `x = ${f(inp.search.exit.x1, 2)} a ${f(inp.search.exit.x2, 2)} m`],
@@ -89,6 +92,18 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
     ],
     'Ecuaciones',
   );
+  if (inp.search.shape === 'noncircular' || res.cases.some((c) => c.critical?.kind === 'poly' || c.manual?.kind === 'poly')) {
+    d.eq(
+      [
+        'Momentos respecto de un punto O (xo, yo):  F = Σ[(c′·l + N′·tanφ′)·a] / Σ[τW + τH + τN]',
+        'a = −[(x − xo)·senα + (yb − yo)·cosα];  τW = −(x − xo)·Wv;  τH = −(yg − yo)·H;  τN = (x − xo)·N·cosα − (yb − yo)·N·senα;  N = N′ + u·l',
+        'Bishop generalizado:  N = [Wv − (c′·l − u·l·tanφ′)·senα/F] / mα;   Fellenius generalizado:  N′ = Wv·cosα − H·senα − u·l ≥ 0',
+        'Spencer en superficie cualquiera: momentos ΣQi·[(x − xo)·senθ − (yb − yo)·cosθ] + ΣH·(yg − yb) = 0 (con ΣQi = 0 el resultado no depende de O)',
+      ],
+      'Superficies no circulares',
+    );
+    d.p('En las superficies no circulares O es el centro del círculo que pasa por la entrada, el punto más profundo y la salida. Bishop y Fellenius satisfacen solo el equilibrio de momentos respecto de ese punto, por lo que su resultado depende de él; Spencer satisface fuerzas y momentos y es el método de referencia para estas superficies. En un círculo con O en su centro, a = R y τN = 0, y las expresiones coinciden con las anteriores.', { align: 'justify' });
+  }
   d.p('xc, yc y R son el centro y el radio del círculo; yg es la cota del centro de gravedad de la dovela y yb la del centro de su base; d es la profundidad máxima de la superficie bajo la cuerda entrada–salida de longitud L. Fellenius y Bishop satisfacen el equilibrio de momentos respecto del centro del círculo; Janbu, el de fuerzas horizontales; Spencer, ambos.', { align: 'justify' });
 
   // ------------------------------------------------------------------ 4
@@ -102,8 +117,9 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
     }
     d.kv(
       [
-        ['Centro del círculo crítico', `(${n('len', c.circle.xc, 2)}; ${n('len', c.circle.yc, 2)}) ${fmt.l('len')}`],
-        ['Radio R', u('len', c.circle.R, 2)],
+        ...(c.circle
+          ? ([['Centro del círculo crítico', `(${n('len', c.circle.xc, 2)}; ${n('len', c.circle.yc, 2)}) ${fmt.l('len')}`], ['Radio R', u('len', c.circle.R, 2)]] as [string, string][])
+          : ([['Superficie crítica', `no circular, ${c.pts.length} vértices`], ['Eje de giro O (Bishop / Fellenius)', `(${n('len', c.pivot.x, 2)}; ${n('len', c.pivot.y, 2)}) ${fmt.l('len')}`]] as [string, string][])),
         ['Entrada / salida', `x = ${n('len', c.xEntry, 2)} / ${n('len', c.xExit, 2)} ${fmt.l('len')}`],
         ['Peso de la masa deslizante', u('lforce', c.Wtot, 0)],
         ['Profundidad máxima', u('len', c.maxDepth, 2)],
@@ -127,11 +143,26 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
     const Fb = fs.bishop;
     const ld = { kh: cr.case.kh, kv: cr.case.kv };
     let sNum = 0, sDen = 0;
+    if (!c.circle) {
+      d.table(['Vértice', `x (${fmt.l('len')})`, `y (${fmt.l('len')})`], c.pts.map((q, i) => [String(i + 1), n('len', q.x, 2), n('len', q.y, 2)]), { align: ['c', 'r', 'r'], widths: [4, 8, 8], caption: 'Tabla. Vértices de la superficie crítica no circular' });
+    }
+    // en el modelo interno la masa desliza hacia +x; con el talud reflejado se vuelven a reflejar las abscisas
+    const sx = res.mirrored ? -1 : 1;
+    const O = { x: sx * c.pivot.x, y: c.pivot.y };
     const rows = c.slices.map((s, i) => {
       const wv = s.W * (1 - ld.kv) + s.Q;
       const m = mAlpha(s, Fb);
-      const num = (s.c * s.b + Math.max(wv - s.u * s.b, 0) * Math.tan(s.phi)) / m;
-      const den = wv * Math.sin(s.alpha) + (ld.kh * s.W * (c.circle.yc - s.yg)) / c.circle.R;
+      let num: number, den: number;
+      if (c.circle) {
+        num = (s.c * s.b + Math.max(wv - s.u * s.b, 0) * Math.tan(s.phi)) / m;
+        den = wv * Math.sin(s.alpha) + (ld.kh * s.W * (c.circle.yc - s.yg)) / c.circle.R;
+      } else {
+        const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha), tp = Math.tan(s.phi), U = s.u * s.l, H = ld.kh * s.W;
+        const dx = sx * s.x - O.x, dy = s.yb - O.y, a = -(dx * sa + dy * ca);
+        const N = (wv - ((s.c * s.l - U * tp) * sa) / Fb) / m;
+        num = (s.c * s.l + Math.max(N - U, 0) * tp) * a;
+        den = -dx * wv - (s.yg - O.y) * H + dx * N * ca - dy * N * sa;
+      }
       sNum += num;
       sDen += den;
       return [String(i + 1), n('len', s.x, 2), n('len', s.ys - s.yb, 2), f(deg(s.alpha), 1), n('lforce', s.W, 1), n('lforce', s.Q, 1), n('press', s.u, 1), n('press', s.c, 1), f(deg(s.phi), 1), f(m, 3), n('lforce', num, 1), n('lforce', den, 1)];
@@ -140,11 +171,11 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
     d.table(
       ['#', `x (${fmt.l('len')})`, `h (${fmt.l('len')})`, 'α (°)', `W (${fmt.l('lforce')})`, `Q (${fmt.l('lforce')})`, `u (${fmt.l('press')})`, `c′ (${fmt.l('press')})`, 'φ′ (°)', 'mα', 'Resist.', 'Motor'],
       rows,
-      { align: ['c', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'], small: true, boldLast: true, caption: `Tabla. Dovelas de la superficie crítica, ancho b = ${n('len', c.slices[0]?.b ?? 0, 3)} ${fmt.l('len')} (Bishop: Resist. = [c′·b + (Wv − u·b)·tanφ′]/mα; Motor = Wv·senα + H·(yc − yg)/R)` },
+      { align: ['c', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r'], small: true, boldLast: true, caption: c.circle ? `Tabla. Dovelas de la superficie crítica, ancho b = ${n('len', c.slices[0]?.b ?? 0, 3)} ${fmt.l('len')} (Bishop: Resist. = [c′·b + (Wv − u·b)·tanφ′]/mα; Motor = Wv·senα + H·(yc − yg)/R)` : `Tabla. Dovelas de la superficie crítica no circular (Bishop generalizado respecto de O: Resist. = (c′·l + N′·tanφ′)·a en kN·m/m; Motor = τW + τH + τN)` },
     );
     d.p(`Bishop: F = ΣResist. / ΣMotor = ${f(sNum, 1)} / ${f(sDen, 1)} = ${f(sNum / sDen, 3)}${cr.case.FSmin ? ` ${sNum / sDen >= cr.case.FSmin ? '≥' : '<'} FS mínimo ${f(cr.case.FSmin, 2)}` : ''}.`);
     if (cr.manual) {
-      d.p(`Superficie definida por el usuario: centro (${n('len', cr.manual.circle.xc, 2)}; ${n('len', cr.manual.circle.yc, 2)}), R = ${u('len', cr.manual.circle.R, 2)} → F = ${f(cr.manual.F, 3)} (${mLabel}); Fellenius ${f(cr.manual.fs.fellenius, 3)}, Bishop ${f(cr.manual.fs.bishop, 3)}, Janbu ${f(cr.manual.fs.janbu, 3)}${cr.manual.fs.spencer !== null ? `, Spencer ${f(cr.manual.fs.spencer, 3)}` : ''}.`);
+      d.p(`Superficie definida por el usuario: ${surfaceLabel(cr.manual)} → F = ${f(cr.manual.F, 3)} (${mLabel}); Fellenius ${f(cr.manual.fs.fellenius, 3)}, Bishop ${f(cr.manual.fs.bishop, 3)}, Janbu ${f(cr.manual.fs.janbu, 3)}${cr.manual.fs.spencer !== null ? `, Spencer ${f(cr.manual.fs.spencer, 3)}` : ''}.`);
     }
   });
 
@@ -158,7 +189,9 @@ export function slopeBlocks(inp: SlopeInput, res: SlopeResults, fmt: Fmt, d: Doc
   }
   d.h2('Limitaciones');
   d.bullets([
-    'Solo se analizan superficies circulares; en suelos con estratos débiles delgados o contactos inclinados pueden ser más críticas superficies no circulares o de bloque.',
+    inp.search.shape === 'noncircular'
+      ? 'Las superficies no circulares se obtienen optimizando poligonales desde los círculos críticos y desde bloques por los contactos entre estratos; un estrato débil muy delgado que no coincida con un contacto definido puede requerir una superficie del usuario.'
+      : 'Solo se analizan superficies circulares; en suelos con estratos débiles delgados o contactos inclinados pueden ser más críticas superficies no circulares o de bloque (active «superficies no circulares»).',
     'La búsqueda es por malla y afinamiento local: no garantiza el mínimo global. Revise que la superficie crítica no quede en los bordes de la zona de búsqueda ni del modelo.',
     'El análisis pseudoestático no estima desplazamientos; para taludes críticos ante sismo conviene un análisis de desplazamientos (Newmark) o dinámico.',
     'No se incluyen refuerzos (anclajes, clavos, geosintéticos), grietas de tracción ni presiones de poros por flujo no hidrostático distintas de la línea piezométrica.',

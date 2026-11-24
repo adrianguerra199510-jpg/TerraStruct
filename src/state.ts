@@ -131,6 +131,24 @@ export function exampleSlopes(): { title: string; desc: string; make: () => Slop
       },
     },
     {
+      title: 'Talud con estrato débil (superficie no circular)',
+      desc: 'Arcilla firme sobre un estrato débil de 0.6 m: la falla sigue el contacto; búsqueda no circular con Spencer.',
+      make: () => {
+        const s = defaultSlope();
+        s.name = 'Talud TD-1';
+        s.surface = [{ x: -40, y: 10 }, { x: 0, y: 10 }, { x: 20, y: 0 }, { x: 65, y: 0 }];
+        s.layers = [
+          { id: 'l1', name: 'Arcilla firme', gamma: 19, gammaSat: 20, c: 30, phi: 30, bottom: [{ x: -40, y: -2 }, { x: 65, y: -2 }], bedrock: false },
+          { id: 'l2', name: 'Estrato débil (arcilla blanda)', gamma: 18, gammaSat: 18, c: 4, phi: 10, bottom: [{ x: -40, y: -2.6 }, { x: 65, y: -2.6 }], bedrock: false },
+          { id: 'l3', name: 'Arena densa', gamma: 20, gammaSat: 21, c: 0, phi: 36, bottom: [], bedrock: false },
+        ];
+        s.water = { on: true, pts: [{ x: -40, y: 4 }, { x: 0, y: 3.5 }, { x: 20, y: -0.3 }, { x: 65, y: -0.3 }] };
+        s.loads = [{ x1: -15, x2: -3, q: 10 }];
+        s.search = { ...s.search, method: 'spencer', shape: 'noncircular' };
+        return s;
+      },
+    },
+    {
       title: 'Talud de arena con flujo',
       desc: 'Talud 1.8:1 en arena limosa con nivel freático alto.',
       make: () => {

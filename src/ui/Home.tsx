@@ -74,7 +74,7 @@ export function Home({
           <div>
             <h3>Estabilidad de taludes</h3>
             <p className="hint" style={{ fontSize: 13, margin: '4px 0 0' }}>
-              Equilibrio límite con superficies circulares y búsqueda automática: Bishop, Janbu, Spencer y Fellenius. Estratos, nivel freático, sobrecargas y sismo pseudoestático.
+              Equilibrio límite con superficies circulares y no circulares y búsqueda automática: Bishop, Janbu, Spencer y Fellenius. Estratos, nivel freático, sobrecargas y sismo pseudoestático.
             </p>
           </div>
         </div>

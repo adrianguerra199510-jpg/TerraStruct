@@ -1,5 +1,6 @@
 // Dibujo de la sección del talud: estratos, nivel freático, sobrecargas y superficies de falla.
 import { SlopeInput, SlopeResults, SurfaceResult, Circle, polyY, slopeLayerBottom, SLOPE_METHODS } from '../core/slope';
+import { Pt } from '../core/geometry';
 import { Fmt } from '../core/units';
 import { Theme, LIGHT, line, poly, text, svgWrap, niceStep, arrow } from './svg';
 
@@ -162,32 +163,37 @@ export function slopeSectionSvg(inp: SlopeInput, res: SlopeResults, o: SlopeDraw
     }
     return out.join(' ');
   };
+  const polyPts = (p: Pt[]) => p.map((q) => `${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join(' ');
+  const traceOf = (circle: Circle | null, pts: Pt[] | null, xa: number, xb: number) => (circle ? arcPts(circle, Math.min(xa, xb), Math.max(xa, xb)) : polyPts(pts ?? []));
 
   // superficies evaluadas (mapa de FS)
   if (cr && o.showSurfaces !== false && cr.surfaces.length) {
     const Fmin = cr.surfaces[0].F;
-    for (const sf of [...cr.surfaces].reverse()) g += `<polyline points="${arcPts(sf.circle, sf.xa, sf.xb)}" fill="none" stroke="${fsColor(sf.F, Fmin)}" stroke-width="1" stroke-opacity="0.75"/>`;
+    for (const sf of [...cr.surfaces].reverse()) g += `<polyline points="${traceOf(sf.circle, sf.pts, sf.xa, sf.xb)}" fill="none" stroke="${fsColor(sf.F, Fmin)}" stroke-width="1" stroke-opacity="0.75"/>`;
   }
 
   const drawSurface = (sr: SurfaceResult, col: string, label: string, dash?: string) => {
     const c = sr.circle;
+    const sorted = [...sr.pts].sort((p, q) => p.x - q.x);
+    const ybAt = (x: number) => (c ? c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0)) : polyY(sorted, x));
     if (o.showSlices !== false) {
       for (const sl of sr.slices) {
         const x0 = sl.x - sl.b / 2;
-        const yb0 = c.yc - Math.sqrt(Math.max(c.R * c.R - (x0 - c.xc) ** 2, 0));
+        const yb0 = ybAt(x0);
         if (ys(x0) > yb0 + 1e-6) g += line(X(x0), Y(ys(x0)), X(x0), Y(yb0), col, 0.7, undefined).replace('/>', ' stroke-opacity="0.55"/>');
       }
     }
-    g += `<polyline points="${arcPts(c, Math.min(sr.xEntry, sr.xExit), Math.max(sr.xEntry, sr.xExit))}" fill="none" stroke="${col}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+    g += `<polyline points="${traceOf(c, sorted, sr.xEntry, sr.xExit)}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+    if (!c) for (const q of sorted) g += `<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="3.2" fill="${th.bg}" stroke="${col}" stroke-width="1.6"/>`;
     // centro y radios
-    if (c.yc <= b.ymax + 1e-9 && c.xc >= b.x0 && c.xc <= b.x1) {
+    if (c && c.yc <= b.ymax + 1e-9 && c.xc >= b.x0 && c.xc <= b.x1) {
       for (const xe of [sr.xEntry, sr.xExit]) g += line(X(c.xc), Y(c.yc), X(xe), Y(ys(xe)), col, 0.9, '4 4');
       g += `<circle cx="${X(c.xc).toFixed(1)}" cy="${Y(c.yc).toFixed(1)}" r="4" fill="${col}"/>`;
       g += text(X(c.xc) + 8, Y(c.yc) + 4, label, { size: 12, fill: col, weight: 700, halo: th.bg });
     } else {
-      // centro fuera del dibujo: rótulo bajo el punto más profundo del arco
-      const xl = Math.min(Math.max(c.xc, Math.min(sr.xEntry, sr.xExit)), Math.max(sr.xEntry, sr.xExit));
-      g += text(X(xl), Y(c.yc - Math.sqrt(Math.max(c.R * c.R - (xl - c.xc) ** 2, 0))) + 16, label, { size: 12, fill: col, weight: 700, anchor: 'middle', halo: th.bg });
+      // centro fuera del dibujo o superficie no circular: rótulo bajo el punto más profundo
+      const deep = sorted.reduce((p, q) => (q.y < p.y ? q : p), sorted[0]);
+      g += text(X(deep.x), Y(deep.y) + 16, label, { size: 12, fill: col, weight: 700, anchor: 'middle', halo: th.bg });
     }
   };
   const crit = o.showCritical !== false;
@@ -195,7 +201,7 @@ export function slopeSectionSvg(inp: SlopeInput, res: SlopeResults, o: SlopeDraw
   if (crit && cr?.critical) drawSurface(cr.critical, th.bad, `FS = ${cr.critical.F.toFixed(3)}`);
 
   const method = SLOPE_METHODS.find((q) => q.id === inp.search.method)?.short ?? '';
-  const ttl = o.title ?? (cr ? `${cr.case.name} — ${method}${cr.critical ? ` · círculo crítico (${cr.critical.circle.xc.toFixed(2)}; ${cr.critical.circle.yc.toFixed(2)}) R = ${cr.critical.circle.R.toFixed(2)} m` : ''}` : inp.name);
+  const ttl = o.title ?? (cr ? `${cr.case.name} — ${method}${cr.critical ? (cr.critical.circle ? ` · círculo crítico (${cr.critical.circle.xc.toFixed(2)}; ${cr.critical.circle.yc.toFixed(2)}) R = ${cr.critical.circle.R.toFixed(2)} m` : ` · superficie crítica no circular (${cr.critical.pts.length} vértices)`) : ''}` : inp.name);
   g += text(10, 20, ttl, { size: 12.5, fill: th.ink, weight: 600 });
   if (cr && o.showSurfaces !== false && cr.surfaces.length > 1) {
     const Fmin = cr.surfaces[0].F;

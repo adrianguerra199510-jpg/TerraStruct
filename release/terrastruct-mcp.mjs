@@ -29958,6 +29958,7 @@ function defaultSlope() {
 		cases: defaultSlopeCases(),
 		search: {
 			method: "bishop",
+			shape: "circular",
 			nEntry: 22,
 			nExit: 22,
 			nRadius: 9,
@@ -29972,13 +29973,30 @@ function defaultSlope() {
 				x1: 12,
 				x2: 45
 			},
-			refine: true
+			refine: true,
+			nVertices: 8,
+			block: true
 		},
 		manual: {
 			on: false,
+			kind: "circle",
 			xc: 12,
 			yc: 22,
-			R: 20
+			R: 20,
+			pts: [
+				{
+					x: 0,
+					y: 10
+				},
+				{
+					x: 12,
+					y: -1
+				},
+				{
+					x: 28,
+					y: 0
+				}
+			]
 		}
 	};
 }
@@ -29997,6 +30015,7 @@ var mirrorPts = (p) => p.map((q) => ({
 	x: -q.x,
 	y: q.y
 })).reverse();
+var DEG = Math.PI / 180;
 function buildModel(inp, useWater) {
 	const s = sortX(inp.surface);
 	const mirrored = s.length >= 2 && s[0].y < s[s.length - 1].y - 1e-9;
@@ -30041,6 +30060,69 @@ function bedrockTop(md, x) {
 	if (k === 0) return polyY(md.surface, x);
 	return Math.min(polyY(md.surface, x), layerBottom(md, k - 1, x));
 }
+/** Columna de suelo de una dovela: peso por estratos (γsat bajo el N.F.), cargas, u y material de la base. */
+function sliceAt(md, x, b, yb, alpha) {
+	const ys = polyY(md.surface, x);
+	if (ys - yb <= 1e-6) return null;
+	const yw = md.water ? polyY(md.water, x) : -Infinity;
+	let W = 0, Wy = 0;
+	let top = ys;
+	for (let k = 0; k < md.layers.length && top > yb; k++) {
+		const bot = Math.max(Math.min(layerBottom(md, k, x), top), yb);
+		if (bot >= top) continue;
+		const L = md.layers[k];
+		const segs = [];
+		if (yw <= bot) segs.push([
+			bot,
+			top,
+			L.gamma
+		]);
+		else if (yw >= top) segs.push([
+			bot,
+			top,
+			L.gammaSat
+		]);
+		else segs.push([
+			bot,
+			yw,
+			L.gammaSat
+		], [
+			yw,
+			top,
+			L.gamma
+		]);
+		for (const [y0, y1, g] of segs) {
+			const w = g * (y1 - y0) * b;
+			W += w;
+			Wy += w * (y0 + y1) / 2;
+		}
+		top = bot;
+	}
+	let Q = 0;
+	for (const ld of md.loads) {
+		const ov = Math.max(0, Math.min(x + b / 2, ld.x2) - Math.max(x - b / 2, ld.x1));
+		Q += ld.q * ov;
+	}
+	if (yw > ys) Q += GAMMA_W * (yw - ys) * b;
+	const u = Math.max(0, GAMMA_W * (yw - yb));
+	const k = layerAt(md, x, yb + 1e-6);
+	const L = md.layers[k];
+	return {
+		x,
+		b,
+		ys,
+		yb,
+		alpha,
+		l: b / Math.cos(alpha),
+		W,
+		Q,
+		yg: W > 0 ? Wy / W : (ys + yb) / 2,
+		u,
+		c: L.c,
+		phi: L.phi * DEG,
+		layer: k
+	};
+}
 function makeSlices(md, c, xa, xb, n) {
 	const out = [];
 	const b = (xb - xa) / n;
@@ -30049,74 +30131,34 @@ function makeSlices(md, c, xa, xb, n) {
 		const dx = x - c.xc;
 		const disc = c.R * c.R - dx * dx;
 		if (disc <= 0) continue;
-		const yb = c.yc - Math.sqrt(disc);
-		const ys = polyY(md.surface, x);
-		if (ys - yb <= 1e-6) continue;
-		const sinA = (c.xc - x) / c.R;
-		const alpha = Math.asin(Math.max(-1, Math.min(1, sinA)));
-		const yw = md.water ? polyY(md.water, x) : -Infinity;
-		let W = 0, Wy = 0;
-		let top = ys;
-		for (let k = 0; k < md.layers.length && top > yb; k++) {
-			const bot = Math.max(Math.min(layerBottom(md, k, x), top), yb);
-			if (bot >= top) continue;
-			const L = md.layers[k];
-			const segs = [];
-			if (yw <= bot) segs.push([
-				bot,
-				top,
-				L.gamma
-			]);
-			else if (yw >= top) segs.push([
-				bot,
-				top,
-				L.gammaSat
-			]);
-			else segs.push([
-				bot,
-				yw,
-				L.gammaSat
-			], [
-				yw,
-				top,
-				L.gamma
-			]);
-			for (const [y0, y1, g] of segs) {
-				const w = g * (y1 - y0) * b;
-				W += w;
-				Wy += w * (y0 + y1) / 2;
-			}
-			top = bot;
-		}
-		let Q = 0;
-		for (const ld of md.loads) {
-			const ov = Math.max(0, Math.min(x + b / 2, ld.x2) - Math.max(x - b / 2, ld.x1));
-			Q += ld.q * ov;
-		}
-		if (yw > ys) Q += GAMMA_W * (yw - ys) * b;
-		const u = Math.max(0, GAMMA_W * (yw - yb));
-		const k = layerAt(md, x, yb + 1e-6);
-		const L = md.layers[k];
-		out.push({
-			x,
-			b,
-			ys,
-			yb,
-			alpha,
-			l: b / Math.cos(alpha),
-			W,
-			Q,
-			yg: W > 0 ? Wy / W : (ys + yb) / 2,
-			u,
-			c: L.c,
-			phi: L.phi * Math.PI / 180,
-			layer: k
-		});
+		const alpha = Math.asin(Math.max(-1, Math.min(1, (c.xc - x) / c.R)));
+		const s = sliceAt(md, x, b, c.yc - Math.sqrt(disc), alpha);
+		if (s) out.push(s);
+	}
+	return out;
+}
+/**
+* Dovelas de una superficie poligonal (x creciente). Los bordes de las dovelas incluyen los vértices, de modo que
+* cada base es un tramo recto. Devuelve null si la superficie sale del terreno entre la entrada y la salida.
+*/
+function makeSlicesPoly(md, pts, n) {
+	const xa = pts[0].x, xb = pts[pts.length - 1].x;
+	const xs = /* @__PURE__ */ new Set();
+	for (let i = 0; i <= n; i++) xs.add(xa + (xb - xa) * i / n);
+	for (const q of pts) xs.add(q.x);
+	const bx = [...xs].sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 1e-6);
+	const out = [];
+	for (let i = 0; i < bx.length - 1; i++) {
+		const xL = bx[i], xR = bx[i + 1], b = xR - xL, x = (xL + xR) / 2;
+		const yL = polyY(pts, xL), yR = polyY(pts, xR), yb = (yL + yR) / 2;
+		if (polyY(md.surface, x) - yb < -1e-4) return null;
+		const s = sliceAt(md, x, b, yb, Math.atan2(yL - yR, b));
+		if (s) out.push(s);
 	}
 	return out;
 }
 var wv = (s, ld) => s.W * (1 - ld.kv) + s.Q;
-/** Fellenius (ordinario): N′ = Wv·cosα − kh·W·senα − u·l (≥ 0). */
+/** Fellenius (ordinario) en superficie circular: N′ = Wv·cosα − kh·W·senα − u·l (≥ 0). */
 function fsFellenius(sl, c, ld) {
 	let num = 0, den = 0;
 	for (const s of sl) {
@@ -30129,7 +30171,7 @@ function fsFellenius(sl, c, ld) {
 }
 /** mα = cosα + senα·tanφ/F */
 var mAlpha = (s, F) => Math.cos(s.alpha) + Math.sin(s.alpha) * Math.tan(s.phi) / F;
-/** Bishop simplificado (iterativo). */
+/** Bishop simplificado en superficie circular (iterativo). */
 function fsBishop(sl, c, ld) {
 	let den = 0;
 	for (const s of sl) den += wv(s, ld) * Math.sin(s.alpha) + ld.kh * s.W * (c.yc - s.yg) / c.R;
@@ -30146,6 +30188,59 @@ function fsBishop(sl, c, ld) {
 		const Fn = num / den;
 		if (Math.abs(Fn - F) < 1e-5) return Fn;
 		F = Fn;
+	}
+	return F;
+}
+/**
+* Momentos respecto de un punto O para una superficie cualquiera. Para cada dovela, con N la fuerza normal total
+* en la base (N′ + u·l) y S la resistencia movilizada:
+*   ΣS·a = Σ[τW + τH + τN],  a = −[(x − xo)·senα + (yb − yo)·cosα]
+*   τW = −(x − xo)·Wv,  τH = −(yg − yo)·H,  τN = (x − xo)·N·cosα − (yb − yo)·N·senα
+* En un círculo con O en el centro, a = R y τN = 0 (ecuaciones clásicas).
+*/
+function momentArms(s, O) {
+	const dx = s.x - O.x, dy = s.yb - O.y, ca = Math.cos(s.alpha), sa = Math.sin(s.alpha);
+	return {
+		dx,
+		dy,
+		ca,
+		sa,
+		a: -(dx * sa + dy * ca)
+	};
+}
+/** Fellenius generalizado (equilibrio de momentos respecto de O). */
+function fsFelleniusGen(sl, O, ld) {
+	let num = 0, den = 0;
+	for (const s of sl) {
+		const { dx, dy, ca, sa, a } = momentArms(s, O);
+		const W = wv(s, ld), H = ld.kh * s.W, U = s.u * s.l;
+		const Np = Math.max(W * ca - H * sa - U, 0);
+		const N = Np + U;
+		num += (s.c * s.l + Np * Math.tan(s.phi)) * a;
+		den += -dx * W - (s.yg - O.y) * H + dx * N * ca - dy * N * sa;
+	}
+	return den > 1e-9 ? num / den : Infinity;
+}
+/** Bishop simplificado generalizado: N por equilibrio vertical (sin cortante entre dovelas) y momentos respecto de O. */
+function fsBishopGen(sl, O, ld, F0 = 1.5) {
+	let F = F0;
+	for (let it = 0; it < 150; it++) {
+		let num = 0, den = 0;
+		for (const s of sl) {
+			const { dx, dy, ca, sa, a } = momentArms(s, O);
+			const W = wv(s, ld), H = ld.kh * s.W, U = s.u * s.l, tp = Math.tan(s.phi);
+			const m = mAlpha(s, F);
+			if (m <= .02) return NaN;
+			const N = (W - (s.c * s.l - U * tp) * sa / F) / m;
+			const Np = Math.max(N - U, 0);
+			num += (s.c * s.l + Np * tp) * a;
+			den += -dx * W - (s.yg - O.y) * H + dx * N * ca - dy * N * sa;
+		}
+		if (den <= 1e-9) return Infinity;
+		const Fn = num / den;
+		if (!isFinite(Fn) || Fn <= 0) return NaN;
+		if (Math.abs(Fn - F) < 1e-6) return Fn;
+		F = it < 20 ? Fn : .5 * (F + Fn);
 	}
 	return F;
 }
@@ -30168,15 +30263,14 @@ function fsJanbu0(sl, ld) {
 	}
 	return F;
 }
-/** Factor de corrección de Janbu f0 = 1 + b1·[d/L − 1.4·(d/L)²]. */
-function janbuF0(sl, c, xa, xb, md) {
+/** Factor de corrección de Janbu f0 = 1 + b1·[d/L − 1.4·(d/L)²]; d = profundidad máxima bajo la cuerda entrada–salida. */
+function janbuF0(sl, xa, xb, ya, yb) {
 	const anyC = sl.some((s) => s.c > 1e-9), anyPhi = sl.some((s) => s.phi > 1e-9);
 	const b1 = anyC && anyPhi ? .5 : anyC ? .69 : .31;
-	const ya = md?.ya ?? 0, yb2 = md?.yb ?? 0;
-	const L = Math.hypot(xb - xa, yb2 - ya);
+	const L = Math.hypot(xb - xa, yb - ya);
 	let d = 0;
 	for (const s of sl) {
-		const yChord = ya + (s.x - xa) * (yb2 - ya) / Math.max(xb - xa, 1e-9);
+		const yChord = ya + (s.x - xa) * (yb - ya) / Math.max(xb - xa, 1e-9);
 		d = Math.max(d, (yChord - s.yb) * (xb - xa) / Math.max(L, 1e-9));
 	}
 	const dL = L > 0 ? d / L : 0;
@@ -30189,99 +30283,134 @@ function janbuF0(sl, c, xa, xb, md) {
 /**
 * Spencer: resultante entre dovelas Q con inclinación θ constante que pasa por el centro de la base.
 * Q = [c·l + (Wv·cosα − H·senα − u·l)·tanφ − F·(Wv·senα + H·cosα)] / [F·cos(α+θ) + tanφ·sen(α+θ)],  H = kh·W.
-* Fuerzas: ΣQ = 0.  Momentos respecto del centro: R·ΣQ·cos(α+θ) + ΣH·(yg − yb) = 0.
+* Fuerzas: ΣQ = 0.  Momentos respecto de O: ΣQ·[(x − xo)·senθ − (yb − yo)·cosθ] + ΣH·(yg − yb) = 0.
+* (Con ΣQ = 0 el resultado no depende de O.)
 */
-function spencer(sl, c, ld) {
-	const Qi = (s, F, th) => {
-		const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha), tp = Math.tan(s.phi), H = ld.kh * s.W, W = wv(s, ld);
-		const den = F * Math.cos(s.alpha + th) + tp * Math.sin(s.alpha + th);
-		return {
-			q: (s.c * s.l + (W * ca - H * sa - s.u * s.l) * tp - F * (W * sa + H * ca)) / den,
-			den
-		};
+function spencer(sl, O, ld, Fguess = 1.5, minM = .02) {
+	const n = sl.length;
+	const al = new Float64Array(n), tp = new Float64Array(n), A = new Float64Array(n), B = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
+	let Hm = 0;
+	sl.forEach((s, i) => {
+		const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha), t = Math.tan(s.phi), H = ld.kh * s.W, W = wv(s, ld);
+		al[i] = s.alpha;
+		tp[i] = t;
+		A[i] = s.c * s.l + (W * ca - H * sa - s.u * s.l) * t;
+		B[i] = W * sa + H * ca;
+		dx[i] = s.x - O.x;
+		dy[i] = s.yb - O.y;
+		Hm += H * (s.yg - s.yb);
+	});
+	const g = (F, th, moment) => {
+		const st = Math.sin(th), ct = Math.cos(th);
+		let sum = 0;
+		for (let i = 0; i < n; i++) {
+			const den = F * Math.cos(al[i] + th) + tp[i] * Math.sin(al[i] + th);
+			if (den <= minM * F) return null;
+			const q = (A[i] - F * B[i]) / den;
+			sum += moment ? q * (dx[i] * st - dy[i] * ct) : q;
+		}
+		return moment ? sum + Hm : sum;
 	};
-	const solve = (g) => {
-		let prevF = 0, prevG = null;
-		for (let k = 0; k <= 80; k++) {
-			const F = .15 * Math.pow(200, k / 80);
-			const v = g(F);
-			if (v !== null && prevG !== null && prevG * v <= 0) {
-				let lo = prevF, hi = F, glo = prevG;
-				for (let it = 0; it < 60; it++) {
-					const mid = .5 * (lo + hi);
-					const gm = g(mid);
-					if (gm === null) return null;
-					if (glo * gm <= 0) hi = mid;
-					else {
-						lo = mid;
-						glo = gm;
-					}
-					if (hi - lo < 1e-6) break;
+	const solve = (th, moment, guess) => {
+		const v0 = g(guess, th, moment);
+		let up = {
+			F: guess,
+			v: v0
+		}, dn = {
+			F: guess,
+			v: v0
+		};
+		const bis = (lo, hi, vlo) => {
+			for (let it = 0; it < 60; it++) {
+				const mid = .5 * (lo + hi);
+				const vm = g(mid, th, moment);
+				if (vm === null) return null;
+				if (vlo * vm <= 0) hi = mid;
+				else {
+					lo = mid;
+					vlo = vm;
 				}
-				return .5 * (lo + hi);
+				if (hi - lo < 1e-7 * hi) break;
 			}
-			prevF = F;
-			prevG = v;
+			return .5 * (lo + hi);
+		};
+		for (let k = 1; k <= 32; k++) {
+			const Fu = guess * Math.pow(1.15, k), vu = g(Fu, th, moment);
+			if (up.v !== null && vu !== null && up.v * vu <= 0) return bis(up.F, Fu, up.v);
+			up = {
+				F: Fu,
+				v: vu
+			};
+			const Fd = guess / Math.pow(1.15, k);
+			if (Fd < .03) continue;
+			const vd = g(Fd, th, moment);
+			if (dn.v !== null && vd !== null && dn.v * vd <= 0) return bis(Fd, dn.F, vd);
+			dn = {
+				F: Fd,
+				v: vd
+			};
 		}
 		return null;
 	};
-	const Hm = sl.reduce((a, s) => a + ld.kh * s.W * (s.yg - s.yb), 0);
-	const Ff = (th) => solve((F) => {
-		let sum = 0;
-		for (const s of sl) {
-			const r = Qi(s, F, th);
-			if (r.den <= .02 * F) return null;
-			sum += r.q;
-		}
-		return sum;
-	});
-	const Fm = (th) => solve((F) => {
-		let sum = 0;
-		for (const s of sl) {
-			const r = Qi(s, F, th);
-			if (r.den <= .02 * F) return null;
-			sum += r.q * Math.cos(s.alpha + th);
-		}
-		return c.R * sum + Hm;
-	});
+	let last = Fguess > 0 && isFinite(Fguess) ? Fguess : 1.5;
 	const diff = (th) => {
-		const a = Ff(th), b = Fm(th);
-		return a === null || b === null ? null : {
+		const a = solve(th, false, last);
+		const b = solve(th, true, last);
+		if (a === null || b === null) return null;
+		last = b;
+		return {
 			d: a - b,
 			F: b
 		};
 	};
-	const deg = Math.PI / 180;
-	const ths = [0];
-	for (let k = 1; k <= 24; k++) ths.push(k * 2.5 * deg, -k * 2.5 * deg);
 	const d0 = diff(0);
 	if (!d0) return null;
-	if (Math.abs(d0.d) < 1e-5) return {
+	if (Math.abs(d0.d) < 1e-6) return {
 		F: d0.F,
 		theta: 0
 	};
-	for (let k = 1; k <= 24; k++) for (const sgn of [1, -1]) {
-		const a = sgn * (k - 1) * 2.5 * deg, b = sgn * k * 2.5 * deg;
-		const da = diff(a), db = diff(b);
-		if (!da || !db || da.d * db.d > 0) continue;
-		let lo = a, hi = b, dlo = da.d;
-		let F = db.F;
-		for (let it = 0; it < 50; it++) {
-			const mid = .5 * (lo + hi);
-			const dm = diff(mid);
-			if (!dm) break;
-			F = dm.F;
-			if (dlo * dm.d <= 0) hi = mid;
-			else {
-				lo = mid;
-				dlo = dm.d;
-			}
-			if (Math.abs(hi - lo) < 1e-6) break;
+	const step = 4 * DEG;
+	const sides = [{
+		s: 1,
+		th: 0,
+		d: d0.d,
+		ok: true
+	}, {
+		s: -1,
+		th: 0,
+		d: d0.d,
+		ok: true
+	}];
+	for (let k = 1; k <= 18; k++) for (const sd of sides) {
+		if (!sd.ok) continue;
+		last = d0.F;
+		const th = sd.s * k * step;
+		const r = diff(th);
+		if (!r) {
+			sd.ok = false;
+			continue;
 		}
-		return {
-			F,
-			theta: .5 * (lo + hi)
-		};
+		if (sd.d * r.d <= 0) {
+			let lo = sd.th, hi = th, dlo = sd.d, F = r.F;
+			for (let it = 0; it < 40; it++) {
+				const mid = .5 * (lo + hi);
+				const dm = diff(mid);
+				if (!dm) break;
+				F = dm.F;
+				if (dlo * dm.d <= 0) hi = mid;
+				else {
+					lo = mid;
+					dlo = dm.d;
+				}
+				if (Math.abs(hi - lo) < 2e-5) break;
+			}
+			return {
+				F,
+				theta: .5 * (lo + hi)
+			};
+		}
+		sd.th = th;
+		sd.d = r.d;
 	}
 	return null;
 }
@@ -30344,26 +30473,68 @@ function circleEnds(md, c) {
 		xb
 	};
 }
-function fsOf(method, sl, c, ld, md, xa, xb) {
-	if (method === "fellenius") return fsFellenius(sl, c, ld);
-	if (method === "bishop") return fsBishop(sl, c, ld);
-	if (method === "janbu") return fsJanbu0(sl, ld) * janbuF0(sl, c, xa, xb, {
-		ya: polyY(md.surface, xa),
-		yb: polyY(md.surface, xb)
-	}).f0;
-	const s = spencer(sl, c, ld);
+/** Eje de giro de una superficie no circular: centro del círculo por la entrada, el punto más profundo y la salida. */
+function polyPivot(pts) {
+	const A = pts[0], B = pts[pts.length - 1];
+	const L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+	let D = pts[Math.floor(pts.length / 2)], dmax = -Infinity;
+	for (const q of pts) {
+		const d = ((B.x - A.x) * (A.y - q.y) - (A.x - q.x) * (B.y - A.y)) / L;
+		if (d > dmax) {
+			dmax = d;
+			D = q;
+		}
+	}
+	const ax = A.x, ay = A.y, bx = D.x, by = D.y, cx = B.x, cy = B.y;
+	const det = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+	if (Math.abs(det) > 1e-9 && dmax > .02 * L) {
+		const s1 = ax * ax + ay * ay, s2 = bx * bx + by * by, s3 = cx * cx + cy * cy;
+		const ox = (s1 * (by - cy) + s2 * (cy - ay) + s3 * (ay - by)) / det;
+		const oy = (s1 * (cx - bx) + s2 * (ax - cx) + s3 * (bx - ax)) / det;
+		if (oy > Math.max(ay, cy) && isFinite(ox) && isFinite(oy) && Math.hypot(ox - ax, oy - ay) < 20 * L) return {
+			x: ox,
+			y: oy
+		};
+	}
+	return {
+		x: (A.x + B.x) / 2,
+		y: Math.max(A.y, B.y) + .75 * L
+	};
+}
+/** Admisibilidad cinemática: la inclinación de la base no aumenta de la entrada a la salida (masa convexa). */
+function admissible(pts) {
+	let prev = Infinity;
+	for (let j = 0; j < pts.length - 1; j++) {
+		const dxs = pts[j + 1].x - pts[j].x;
+		if (dxs < .02) return false;
+		const a = Math.atan2(pts[j].y - pts[j + 1].y, dxs);
+		if (j === 0 && a > 88 * DEG) return false;
+		if (a > prev + 3 * DEG) return false;
+		prev = a;
+	}
+	return prev >= -70 * DEG;
+}
+/**
+* Límite de mα (y de su equivalente en Spencer, cos(α+θ) + senα(α+θ)·tanφ/F) en superficies no circulares: por debajo de
+* 0.2 la normal en la base se vuelve inestable y la búsqueda encontraría soluciones espurias.
+*/
+var M_MIN = .2;
+function fsOf(method, sl, g, ld) {
+	if (method === "fellenius") return g.circle ? fsFellenius(sl, g.circle, ld) : fsFelleniusGen(sl, g.pivot, ld);
+	if (method === "bishop") return g.circle ? fsBishop(sl, g.circle, ld) : fsBishopGen(sl, g.pivot, ld);
+	const J0 = fsJanbu0(sl, ld);
+	if (method === "janbu") return J0 * janbuF0(sl, g.xa, g.xb, g.ya, g.yb).f0;
+	const s = spencer(sl, g.pivot, ld, isFinite(J0) ? J0 : 1.5, g.circle ? .02 : M_MIN);
 	return s ? s.F : NaN;
 }
-function allFs(sl, c, ld, md, xa, xb) {
+function allFs(sl, g, ld) {
 	const j0 = fsJanbu0(sl, ld);
-	const f0 = janbuF0(sl, c, xa, xb, {
-		ya: polyY(md.surface, xa),
-		yb: polyY(md.surface, xb)
-	}).f0;
-	const sp = spencer(sl, c, ld);
+	const f0 = janbuF0(sl, g.xa, g.xb, g.ya, g.yb).f0;
+	const bishop = g.circle ? fsBishop(sl, g.circle, ld) : fsBishopGen(sl, g.pivot, ld);
+	const sp = spencer(sl, g.pivot, ld, isFinite(bishop) ? bishop : isFinite(j0) ? j0 : 1.5, g.circle ? .02 : M_MIN);
 	return {
-		fellenius: fsFellenius(sl, c, ld),
-		bishop: fsBishop(sl, c, ld),
+		fellenius: g.circle ? fsFellenius(sl, g.circle, ld) : fsFelleniusGen(sl, g.pivot, ld),
+		bishop,
 		janbu0: j0,
 		janbu: j0 * f0,
 		f0,
@@ -30377,39 +30548,213 @@ var toUser = (md, c) => md.mirrored ? {
 	R: c.R
 } : c;
 var xUser = (md, x) => md.mirrored ? -x : x;
-function finalize(md, t, ld) {
-	const fs = allFs(t.slices, t.circle, ld, md, t.xa, t.xb);
-	const slices = (md.mirrored ? [...t.slices].reverse() : t.slices).map((s) => ({
+var ptsUser = (md, p) => md.mirrored ? mirrorPts(p) : p;
+function arcPts(c, xa, xb, n = 48) {
+	const out = [];
+	for (let i = 0; i <= n; i++) {
+		const x = xa + (xb - xa) * i / n;
+		out.push({
+			x,
+			y: c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0))
+		});
+	}
+	return out;
+}
+function finalize(md, e, ld) {
+	const g = e.geom;
+	const fs = allFs(e.slices, g, ld);
+	const slices = (md.mirrored ? [...e.slices].reverse() : e.slices).map((s) => ({
 		...s,
 		x: xUser(md, s.x)
 	}));
 	return {
-		circle: toUser(md, t.circle),
-		xEntry: xUser(md, t.xa),
-		xExit: xUser(md, t.xb),
-		F: t.F,
+		kind: g.circle ? "circle" : "poly",
+		circle: g.circle ? toUser(md, g.circle) : null,
+		pts: ptsUser(md, g.circle ? arcPts(g.circle, g.xa, g.xb) : g.pts),
+		pivot: {
+			x: xUser(md, g.pivot.x),
+			y: g.pivot.y
+		},
+		xEntry: xUser(md, g.xa),
+		xExit: xUser(md, g.xb),
+		F: e.F,
 		fs,
 		slices,
-		Wtot: t.slices.reduce((a, s) => a + s.W, 0),
-		maxDepth: Math.max(...t.slices.map((s) => s.ys - s.yb), 0)
+		Wtot: e.slices.reduce((a, s) => a + s.W, 0),
+		maxDepth: Math.max(...e.slices.map((s) => s.ys - s.yb), 0)
 	};
 }
-/** Evalúa una superficie (círculo en coordenadas del modelo). */
-function evalCircle(md, c, xa, xb, ld, method, nSlices, minDepth) {
-	const sl = makeSlices(md, c, xa, xb, nSlices);
-	if (sl.length < 3) return null;
+function checkMass(md, sl, minDepth) {
+	if (sl.length < 3) return false;
 	let depth = 0;
 	for (const s of sl) {
 		depth = Math.max(depth, s.ys - s.yb);
-		if (s.yb < bedrockTop(md, s.x) - 1e-6) return null;
+		if (s.yb < bedrockTop(md, s.x) - 1e-6) return false;
 	}
-	if (depth < minDepth) return null;
-	const F = fsOf(method, sl, c, ld, md, xa, xb);
+	return depth >= minDepth;
+}
+/** Evalúa un círculo (coordenadas del modelo). */
+function evalCircle(md, c, xa, xb, ld, method, nSlices, minDepth) {
+	const sl = makeSlices(md, c, xa, xb, nSlices);
+	if (!checkMass(md, sl, minDepth)) return null;
+	const geom = {
+		circle: c,
+		pts: [],
+		xa,
+		xb,
+		ya: polyY(md.surface, xa),
+		yb: polyY(md.surface, xb),
+		pivot: {
+			x: c.xc,
+			y: c.yc
+		}
+	};
+	const F = fsOf(method, sl, geom, ld);
 	if (!isFinite(F) || F <= 0) return null;
 	return {
+		geom,
 		slices: sl,
 		F
 	};
+}
+/** Evalúa una poligonal (coordenadas del modelo); los extremos se llevan a la superficie del terreno. */
+function evalPoly(md, raw, ld, method, nSlices, minDepth, kinematic = true) {
+	if (raw.length < 2) return null;
+	const pts = raw.map((q) => ({ ...q }));
+	pts[0].y = polyY(md.surface, pts[0].x);
+	pts[pts.length - 1].y = polyY(md.surface, pts[pts.length - 1].x);
+	if (pts[0].x < md.x0 - 1e-9 || pts[pts.length - 1].x > md.x1 + 1e-9) return null;
+	for (let j = 1; j < pts.length; j++) if (pts[j].x <= pts[j - 1].x) return null;
+	for (let j = 1; j < pts.length - 1; j++) if (pts[j].y > polyY(md.surface, pts[j].x) - .01) return null;
+	if (kinematic && !admissible(pts)) return null;
+	const sl = makeSlicesPoly(md, pts, nSlices);
+	if (!sl || !checkMass(md, sl, minDepth)) return null;
+	const geom = {
+		circle: null,
+		pts,
+		xa: pts[0].x,
+		xb: pts[pts.length - 1].x,
+		ya: pts[0].y,
+		yb: pts[pts.length - 1].y,
+		pivot: polyPivot(pts)
+	};
+	const F = fsOf(method, sl, geom, ld);
+	if (!isFinite(F) || F <= 0) return null;
+	if (kinematic && sl.some((s) => mAlpha(s, F) < M_MIN)) return null;
+	return {
+		geom,
+		slices: sl,
+		F
+	};
+}
+/** Poligonal que aproxima un arco con n tramos. */
+function circleToPoly(c, xa, xb, n) {
+	return arcPts(c, xa, xb, Math.max(3, n));
+}
+/** Punto donde una recta que sale de P con inclinación β (hacia arriba, sentido dir = ±1 en x) corta la superficie. */
+function rayToSurface(md, P, beta, dir) {
+	const f = (t) => P.y + t * Math.sin(beta) - polyY(md.surface, P.x + dir * t * Math.cos(beta));
+	if (f(0) >= 0) return null;
+	let lo = 0, hi = .5;
+	while (f(hi) < 0) {
+		hi *= 1.6;
+		if (hi > 1e4) return null;
+	}
+	for (let k = 0; k < 50; k++) {
+		const m = (lo + hi) / 2;
+		if (f(m) < 0) lo = m;
+		else hi = m;
+	}
+	const x = P.x + dir * hi * Math.cos(beta);
+	if (x < md.x0 || x > md.x1) return null;
+	return {
+		x,
+		y: polyY(md.surface, x)
+	};
+}
+/**
+* Superficies de bloque: base a lo largo del contacto inferior de cada estrato (donde suelen estar los estratos débiles),
+* cuña activa hacia la cresta a 45° + φ/2 y cuña pasiva hacia el pie a 45° − φ/2.
+*/
+function blockSurfaces(md, span) {
+	const out = [];
+	const nx = 10;
+	for (let k = 0; k < md.layers.length - 1; k++) {
+		if (md.layers[k].bedrock || !md.layers[k].bottom.length) continue;
+		const phiA = md.layers[k].phi;
+		const off = .05;
+		const yBase = (x) => layerBottom(md, k, x) + off;
+		const xs = [];
+		for (let i = 0; i <= nx; i++) xs.push(md.x0 + (md.x1 - md.x0) * (i + .5) / 11);
+		for (const xA of xs) {
+			if (yBase(xA) > polyY(md.surface, xA) - .3) continue;
+			for (const xB of xs) {
+				if (xB - xA < Math.max(1, .05 * span) || yBase(xB) > polyY(md.surface, xB) - .3) continue;
+				const A = {
+					x: xA,
+					y: yBase(xA)
+				}, B = {
+					x: xB,
+					y: yBase(xB)
+				};
+				const E = rayToSurface(md, A, (45 + phiA / 2) * DEG, -1);
+				const X = rayToSurface(md, B, (45 - phiA / 2) * DEG, 1);
+				if (!E || !X) continue;
+				const cand = [
+					E,
+					A,
+					...md.layers[k].bottom.filter((q) => q.x > xA + .05 && q.x < xB - .05).map((q) => ({
+						x: q.x,
+						y: q.y + off
+					})),
+					B,
+					X
+				];
+				out.push(admissible(cand) ? cand : [
+					E,
+					A,
+					B,
+					X
+				]);
+			}
+		}
+	}
+	return out;
+}
+/** Búsqueda local de la poligonal: mueve los vértices interiores en vertical y horizontal y los extremos sobre el terreno. */
+function optimizePoly(seed, ev, span, budget = 700) {
+	let best = seed;
+	let step = Math.max(.06 * (seed.geom.xb - seed.geom.xa), .1);
+	let evals = 0;
+	const minStep = Math.max(.005 * span, .02);
+	while (step >= minStep && evals < budget) {
+		let improved = false;
+		const P = best.geom.pts;
+		for (let j = 0; j < P.length && evals < budget; j++) {
+			const moves = j === 0 || j === P.length - 1 ? [[step, 0], [-step, 0]] : [
+				[0, step],
+				[0, -step],
+				[step * .6, 0],
+				[-step * .6, 0]
+			];
+			for (const [mx, my] of moves) {
+				const cand = best.geom.pts.map((q) => ({ ...q }));
+				cand[j] = {
+					x: cand[j].x + mx,
+					y: cand[j].y + my
+				};
+				evals++;
+				const r = ev(cand);
+				if (r && r.F < best.F - 1e-7) {
+					best = r;
+					improved = true;
+					break;
+				}
+			}
+		}
+		if (!improved) step /= 2;
+	}
+	return best;
 }
 function caseAnalysis(inp, cs) {
 	const md = buildModel(inp, cs.water);
@@ -30428,11 +30773,13 @@ function caseAnalysis(inp, cs) {
 	};
 	const [ea, eb] = rng(S.entry);
 	const [xa0, xb0] = rng(S.exit);
+	const inRange = (xa, xb) => S.auto || xa >= ea - 1e-9 && xa <= eb + 1e-9 && xb >= xa0 - 1e-9 && xb <= xb0 + 1e-9;
 	const nE = Math.max(3, Math.round(S.nEntry)), nX = Math.max(3, Math.round(S.nExit)), nR = Math.max(2, Math.round(S.nRadius));
-	const psiLo = 6 * Math.PI / 180, psiHi = 86 * Math.PI / 180;
+	const psiLo = 6 * DEG, psiHi = 86 * DEG;
 	const trials = [];
 	let nTrials = 0;
-	const tryP = (p) => {
+	const gridMethod = S.method === "spencer" ? "bishop" : S.method;
+	const tryP = (p, method = S.method) => {
 		nTrials++;
 		if (p.xb - p.xa < minW || p.psi < psiLo * .5 || p.psi > psiHi) return null;
 		if (p.xa < md.x0 - 1e-9 || p.xb > md.x1 + 1e-9) return null;
@@ -30440,12 +30787,10 @@ function caseAnalysis(inp, cs) {
 		if (!c) return null;
 		const ends = circleEnds(md, c);
 		if (!ends || Math.abs(ends.xa - p.xa) > .02 * span + .05 || Math.abs(ends.xb - p.xb) > .02 * span + .05) return null;
-		const ev = evalCircle(md, c, p.xa, p.xb, ld, S.method, nS, S.minDepth);
+		const ev = evalCircle(md, c, p.xa, p.xb, ld, method, nS, S.minDepth);
 		return ev ? {
 			...p,
-			circle: c,
-			slices: ev.slices,
-			F: ev.F
+			...ev
 		} : null;
 	};
 	for (let i = 0; i < nE; i++) {
@@ -30458,20 +30803,31 @@ function caseAnalysis(inp, cs) {
 					xa,
 					xb,
 					psi: psiLo + (psiHi - psiLo) * k / (nR - 1)
-				});
+				}, gridMethod);
 				if (t) trials.push(t);
 			}
 		}
 	}
-	const nValid = trials.length;
+	let nValid = trials.length;
 	trials.sort((a, b) => a.F - b.F);
-	if (S.refine && trials.length) {
-		const seeds = [];
-		for (const t of trials) {
-			if (seeds.length >= 4) break;
-			if (seeds.every((s) => Math.abs(s.xa - t.xa) + Math.abs(s.xb - t.xb) > .05 * span)) seeds.push(t);
+	if (gridMethod !== S.method) {
+		const re = [];
+		for (const t of trials.slice(0, 60)) {
+			const r = tryP(t);
+			if (r) re.push(r);
 		}
-		for (const s0 of seeds) {
+		if (re.length) trials.splice(0, trials.length, ...re.sort((a, b) => a.F - b.F));
+	}
+	const distinct = (list, n) => {
+		const out = [];
+		for (const t of list) {
+			if (out.length >= n) break;
+			if (out.every((s) => Math.abs(s.geom.xa - t.geom.xa) + Math.abs(s.geom.xb - t.geom.xb) > .05 * span)) out.push(t);
+		}
+		return out;
+	};
+	if (S.refine && trials.length) {
+		for (const s0 of distinct(trials, 4)) {
 			let best = s0;
 			let st = {
 				xa: Math.max((eb - ea) / (nE - 1), .1),
@@ -30494,7 +30850,7 @@ function caseAnalysis(inp, cs) {
 						psi: best.psi
 					};
 					p[k] += d * st[k];
-					if (!S.auto && (p.xa < ea - 1e-9 || p.xa > eb + 1e-9 || p.xb < xa0 - 1e-9 || p.xb > xb0 + 1e-9)) continue;
+					if (!inRange(p.xa, p.xb)) continue;
 					const t = tryP(p);
 					if (t && t.F < best.F - 1e-6) {
 						best = t;
@@ -30512,43 +30868,83 @@ function caseAnalysis(inp, cs) {
 		}
 		trials.sort((a, b) => a.F - b.F);
 	}
-	const crit = trials[0] ?? null;
+	const polys = [];
+	if (S.shape === "noncircular") {
+		const nV = Math.max(3, Math.round(S.nVertices));
+		const ev = (p) => {
+			nTrials++;
+			if (!inRange(p[0].x, p[p.length - 1].x)) return null;
+			return evalPoly(md, p, ld, S.method, nS, S.minDepth);
+		};
+		const seeds = [];
+		for (const t of distinct(trials, 3)) {
+			const e = ev(circleToPoly(t.geom.circle, t.xa, t.xb, nV));
+			if (e) seeds.push(e);
+		}
+		if (S.block) {
+			const blocks = [];
+			for (const b of blockSurfaces(md, span)) {
+				const e = ev(b);
+				if (e) blocks.push(e);
+			}
+			nValid += blocks.length;
+			blocks.sort((a, b) => a.F - b.F);
+			seeds.push(...distinct(blocks, 2));
+			polys.push(...blocks.slice(0, 12));
+		}
+		for (const sd of seeds) {
+			const best = optimizePoly(sd, ev, span);
+			polys.push(best);
+			nValid++;
+		}
+		polys.sort((a, b) => a.F - b.F);
+	}
+	const bestCirc = trials[0] ?? null;
+	const bestPoly = polys[0] ?? null;
+	const crit = bestPoly && (!bestCirc || bestPoly.F < bestCirc.F) ? bestPoly : bestCirc;
 	const critical = crit ? finalize(md, crit, ld) : null;
 	let manual = null;
-	if (inp.manual.on && inp.manual.R > 0) {
+	const mu = inp.manual;
+	if (mu.on && mu.kind === "circle" && mu.R > 0) {
 		const c = md.mirrored ? {
-			xc: -inp.manual.xc,
-			yc: inp.manual.yc,
-			R: inp.manual.R
+			xc: -mu.xc,
+			yc: mu.yc,
+			R: mu.R
 		} : {
-			xc: inp.manual.xc,
-			yc: inp.manual.yc,
-			R: inp.manual.R
+			xc: mu.xc,
+			yc: mu.yc,
+			R: mu.R
 		};
 		const ends = circleEnds(md, c);
 		if (ends) {
-			const ev = evalCircle(md, c, ends.xa, ends.xb, ld, S.method, nS, 0);
-			if (ev) manual = finalize(md, {
-				circle: c,
-				slices: ev.slices,
-				F: ev.F,
-				xa: ends.xa,
-				xb: ends.xb
-			}, ld);
+			const e = evalCircle(md, c, ends.xa, ends.xb, ld, S.method, nS, 0);
+			if (e) manual = finalize(md, e, ld);
 		}
+	} else if (mu.on && mu.kind === "poly" && mu.pts.length >= 2) {
+		const e = evalPoly(md, md.mirrored ? mirrorPts(sortX(mu.pts)) : sortX(mu.pts), ld, S.method, nS, 0, false);
+		if (e) manual = finalize(md, e, ld);
 	}
 	const surfaces = [];
+	for (const t of polys.slice(0, 15)) surfaces.push({
+		circle: null,
+		pts: ptsUser(md, t.geom.pts),
+		F: t.F,
+		xa: xUser(md, t.geom.xa),
+		xb: xUser(md, t.geom.xb)
+	});
 	for (const t of trials) {
-		if (surfaces.length >= 40) break;
-		const cu = toUser(md, t.circle);
-		if (surfaces.some((s) => Math.abs(s.circle.xc - cu.xc) + Math.abs(s.circle.yc - cu.yc) + Math.abs(s.circle.R - cu.R) < .02 * span)) continue;
+		if (surfaces.length >= 45) break;
+		const cu = toUser(md, t.geom.circle);
+		if (surfaces.some((s) => s.circle && Math.abs(s.circle.xc - cu.xc) + Math.abs(s.circle.yc - cu.yc) + Math.abs(s.circle.R - cu.R) < .02 * span)) continue;
 		surfaces.push({
 			circle: cu,
+			pts: null,
 			F: t.F,
 			xa: xUser(md, t.xa),
 			xb: xUser(md, t.xb)
 		});
 	}
+	surfaces.sort((a, b) => a.F - b.F);
 	const Fgov = Math.min(critical?.F ?? Infinity, manual?.F ?? Infinity);
 	const ratio = isFinite(Fgov) ? cs.FSmin / Fgov : 0;
 	return {
@@ -30562,6 +30958,10 @@ function caseAnalysis(inp, cs) {
 		ratio
 	};
 }
+/** Descripción corta de una superficie (para verificaciones y resúmenes). */
+function surfaceLabel(s) {
+	return s.circle ? `círculo (${s.circle.xc.toFixed(2)}; ${s.circle.yc.toFixed(2)}) R = ${s.circle.R.toFixed(2)} m` : `superficie no circular de ${s.pts.length} vértices, x = ${s.xEntry.toFixed(2)} a ${s.xExit.toFixed(2)} m`;
+}
 function analyzeSlope(inp) {
 	const warnings = [];
 	const checks = [];
@@ -30569,6 +30969,7 @@ function analyzeSlope(inp) {
 	if (!inp.layers.length) throw new Error("Defina al menos un estrato.");
 	const cases = inp.cases.map((cs) => caseAnalysis(inp, cs));
 	const label = SLOPE_METHODS.find((m) => m.id === inp.search.method)?.short ?? inp.search.method;
+	if (inp.search.shape === "noncircular" && (inp.search.method === "bishop" || inp.search.method === "fellenius")) warnings.push(`En superficies no circulares, ${label} solo satisface el equilibrio de momentos respecto de un eje de giro (el resultado depende de ese punto); se recomienda buscar con Spencer o con Janbu.`);
 	for (const r of cases) {
 		const c = r.critical;
 		if (!c) {
@@ -30580,37 +30981,37 @@ function analyzeSlope(inp) {
 			name: `Talud · ${r.case.name}`,
 			ratio: r.ratio,
 			ok: r.ok,
-			detail: `FS = ${c.F.toFixed(3)} (${label}) ${r.ok ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}${r.case.kh || r.case.kv ? ` · kh = ${r.case.kh}, kv = ${r.case.kv}` : ""}; Fellenius ${c.fs.fellenius.toFixed(3)}, Bishop ${c.fs.bishop.toFixed(3)}, Janbu ${c.fs.janbu.toFixed(3)}${sp !== null ? `, Spencer ${sp.toFixed(3)}` : ""}`
+			detail: `FS = ${c.F.toFixed(3)} (${label}) ${r.ok ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}${r.case.kh || r.case.kv ? ` · kh = ${r.case.kh}, kv = ${r.case.kv}` : ""}; ${c.kind === "poly" ? "superficie no circular; " : ""}Fellenius ${c.fs.fellenius.toFixed(3)}, Bishop ${c.fs.bishop.toFixed(3)}, Janbu ${c.fs.janbu.toFixed(3)}${sp !== null ? `, Spencer ${sp.toFixed(3)}` : ""}`
 		});
 		if (r.manual) checks.push({
 			name: `Talud · ${r.case.name} (superficie del usuario)`,
 			ratio: r.case.FSmin / r.manual.F,
 			ok: r.manual.F >= r.case.FSmin - 1e-9,
-			detail: `Círculo (${r.manual.circle.xc.toFixed(2)}; ${r.manual.circle.yc.toFixed(2)}) R = ${r.manual.circle.R.toFixed(2)} m: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}`
+			detail: `${surfaceLabel(r.manual)}: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}`
 		});
 		const md = buildModel(inp, r.case.water);
 		const edge = .01 * (md.x1 - md.x0) + .05;
 		if (Math.abs(c.xEntry - inp.surface[0].x) < edge || Math.abs(c.xEntry - inp.surface[inp.surface.length - 1].x) < edge || Math.abs(c.xExit - inp.surface[0].x) < edge || Math.abs(c.xExit - inp.surface[inp.surface.length - 1].x) < edge) warnings.push(`${r.case.name}: la superficie crítica llega al borde del modelo; amplíe la geometría (o los límites de búsqueda) para confirmar que no hay superficies más críticas.`);
-		if (!S_AUTO(inp)) {
+		if (!inp.search.auto) {
 			const e = inp.search.entry, x = inp.search.exit;
 			const near = (v, a, b) => Math.min(Math.abs(v - a), Math.abs(v - b)) < edge;
 			if (near(c.xEntry, e.x1, e.x2) || near(c.xExit, x.x1, x.x2)) warnings.push(`${r.case.name}: la superficie crítica está en el límite de la zona de búsqueda; amplíe los rangos de entrada y salida.`);
 		}
 		if (c.slices.some((s) => mAlpha(s, c.fs.bishop) < .2)) warnings.push(`${r.case.name}: hay dovelas con mα < 0.2 en la superficie crítica (base muy inclinada en el pie); el resultado de Bishop/Janbu puede ser poco fiable.`);
 		if (sp === null) warnings.push(`${r.case.name}: el método de Spencer no tiene solución con inclinación constante de las fuerzas entre dovelas en la superficie crítica (habitual con entradas muy empinadas, donde se formaría una grieta de tracción); se informan los demás métodos.`);
-		else if (Math.abs(sp - c.fs.bishop) / c.fs.bishop > .07) warnings.push(`${r.case.name}: Spencer (${sp.toFixed(3)}) difiere más de 7 % de Bishop (${c.fs.bishop.toFixed(3)}); revise la superficie crítica.`);
+		else if (Math.abs(sp - c.fs.bishop) / c.fs.bishop > .07) warnings.push(`${r.case.name}: Spencer (${sp.toFixed(3)}) difiere más de 7 % de Bishop (${c.fs.bishop.toFixed(3)}); revise la superficie crítica${c.kind === "poly" ? " (en superficies no circulares rige el método que satisface ambos equilibrios)" : ""}.`);
 	}
 	const xs = inp.surface.map((q) => q.x), ys = inp.surface.map((q) => q.y);
 	let ymin = Math.min(...ys);
 	const arcBottom = (c, xa, xb) => c.xc >= Math.min(xa, xb) && c.xc <= Math.max(xa, xb) ? c.yc - c.R : Math.min(...[xa, xb].map((x) => c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0))));
 	for (const r of cases) {
-		for (const s of [r.critical, r.manual]) if (s) ymin = Math.min(ymin, arcBottom(s.circle, s.xEntry, s.xExit));
-		for (const s of r.surfaces) ymin = Math.min(ymin, arcBottom(s.circle, s.xa, s.xb));
+		for (const s of [r.critical, r.manual]) if (s) ymin = Math.min(ymin, ...s.pts.map((q) => q.y));
+		for (const s of r.surfaces) ymin = Math.min(ymin, s.circle ? arcBottom(s.circle, s.xa, s.xb) : Math.min(...s.pts.map((q) => q.y)));
 	}
 	for (const l of inp.layers.slice(0, -1)) for (const q of l.bottom) ymin = Math.min(ymin, q.y);
 	let ymax = Math.max(...ys, ...inp.water.on ? inp.water.pts.map((q) => q.y) : []);
 	const h0 = Math.max(ymax - ymin, 1);
-	for (const r of cases) for (const s of [r.critical, r.manual]) if (s && s.circle.yc + .3 <= ymax + .8 * h0) ymax = Math.max(ymax, s.circle.yc + .3);
+	for (const r of cases) for (const s of [r.critical, r.manual]) if (s?.circle && s.circle.yc + .3 <= ymax + .8 * h0) ymax = Math.max(ymax, s.circle.yc + .3);
 	const h = Math.max(ymax - ymin, 1);
 	return {
 		cases,
@@ -30626,7 +31027,6 @@ function analyzeSlope(inp) {
 		}
 	};
 }
-var S_AUTO = (inp) => inp.search.auto;
 /** Fondo del estrato k en coordenadas del usuario (−∞ para el último). */
 function slopeLayerBottom(inp, k, x) {
 	if (k >= inp.layers.length - 1 || !inp.layers[k].bottom.length) return -Infinity;
@@ -31213,19 +31613,24 @@ function slopeSectionSvg(inp, res, o) {
 		}
 		return out.join(" ");
 	};
+	const polyPts = (p) => p.map((q) => `${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join(" ");
+	const traceOf = (circle, pts, xa, xb) => circle ? arcPts(circle, Math.min(xa, xb), Math.max(xa, xb)) : polyPts(pts ?? []);
 	if (cr && o.showSurfaces !== false && cr.surfaces.length) {
 		const Fmin = cr.surfaces[0].F;
-		for (const sf of [...cr.surfaces].reverse()) g += `<polyline points="${arcPts(sf.circle, sf.xa, sf.xb)}" fill="none" stroke="${fsColor(sf.F, Fmin)}" stroke-width="1" stroke-opacity="0.75"/>`;
+		for (const sf of [...cr.surfaces].reverse()) g += `<polyline points="${traceOf(sf.circle, sf.pts, sf.xa, sf.xb)}" fill="none" stroke="${fsColor(sf.F, Fmin)}" stroke-width="1" stroke-opacity="0.75"/>`;
 	}
 	const drawSurface = (sr, col, label, dash) => {
 		const c = sr.circle;
+		const sorted = [...sr.pts].sort((p, q) => p.x - q.x);
+		const ybAt = (x) => c ? c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0)) : polyY(sorted, x);
 		if (o.showSlices !== false) for (const sl of sr.slices) {
 			const x0 = sl.x - sl.b / 2;
-			const yb0 = c.yc - Math.sqrt(Math.max(c.R * c.R - (x0 - c.xc) ** 2, 0));
+			const yb0 = ybAt(x0);
 			if (ys(x0) > yb0 + 1e-6) g += line(X(x0), Y(ys(x0)), X(x0), Y(yb0), col, .7, void 0).replace("/>", " stroke-opacity=\"0.55\"/>");
 		}
-		g += `<polyline points="${arcPts(c, Math.min(sr.xEntry, sr.xExit), Math.max(sr.xEntry, sr.xExit))}" fill="none" stroke="${col}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
-		if (c.yc <= b.ymax + 1e-9 && c.xc >= b.x0 && c.xc <= b.x1) {
+		g += `<polyline points="${traceOf(c, sorted, sr.xEntry, sr.xExit)}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+		if (!c) for (const q of sorted) g += `<circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="3.2" fill="${th.bg}" stroke="${col}" stroke-width="1.6"/>`;
+		if (c && c.yc <= b.ymax + 1e-9 && c.xc >= b.x0 && c.xc <= b.x1) {
 			for (const xe of [sr.xEntry, sr.xExit]) g += line(X(c.xc), Y(c.yc), X(xe), Y(ys(xe)), col, .9, "4 4");
 			g += `<circle cx="${X(c.xc).toFixed(1)}" cy="${Y(c.yc).toFixed(1)}" r="4" fill="${col}"/>`;
 			g += text$1(X(c.xc) + 8, Y(c.yc) + 4, label, {
@@ -31235,8 +31640,8 @@ function slopeSectionSvg(inp, res, o) {
 				halo: th.bg
 			});
 		} else {
-			const xl = Math.min(Math.max(c.xc, Math.min(sr.xEntry, sr.xExit)), Math.max(sr.xEntry, sr.xExit));
-			g += text$1(X(xl), Y(c.yc - Math.sqrt(Math.max(c.R * c.R - (xl - c.xc) ** 2, 0))) + 16, label, {
+			const deep = sorted.reduce((p, q) => q.y < p.y ? q : p, sorted[0]);
+			g += text$1(X(deep.x), Y(deep.y) + 16, label, {
 				size: 12,
 				fill: col,
 				weight: 700,
@@ -31249,7 +31654,7 @@ function slopeSectionSvg(inp, res, o) {
 	if (crit && cr?.manual) drawSurface(cr.manual, th.bg === "#ffffff" ? "#7b3fbf" : "#c39bf0", `Usuario: FS = ${cr.manual.F.toFixed(3)}`, "9 5");
 	if (crit && cr?.critical) drawSurface(cr.critical, th.bad, `FS = ${cr.critical.F.toFixed(3)}`);
 	const method = SLOPE_METHODS.find((q) => q.id === inp.search.method)?.short ?? "";
-	const ttl = o.title ?? (cr ? `${cr.case.name} — ${method}${cr.critical ? ` · círculo crítico (${cr.critical.circle.xc.toFixed(2)}; ${cr.critical.circle.yc.toFixed(2)}) R = ${cr.critical.circle.R.toFixed(2)} m` : ""}` : inp.name);
+	const ttl = o.title ?? (cr ? `${cr.case.name} — ${method}${cr.critical ? cr.critical.circle ? ` · círculo crítico (${cr.critical.circle.xc.toFixed(2)}; ${cr.critical.circle.yc.toFixed(2)}) R = ${cr.critical.circle.R.toFixed(2)} m` : ` · superficie crítica no circular (${cr.critical.pts.length} vértices)` : ""}` : inp.name);
 	g += text$1(10, 20, ttl, {
 		size: 12.5,
 		fill: th.ink,
@@ -31627,6 +32032,108 @@ function exampleSlopes() {
 					FSmin: 1,
 					water: false
 				}];
+				return s;
+			}
+		},
+		{
+			title: "Talud con estrato débil (superficie no circular)",
+			desc: "Arcilla firme sobre un estrato débil de 0.6 m: la falla sigue el contacto; búsqueda no circular con Spencer.",
+			make: () => {
+				const s = defaultSlope();
+				s.name = "Talud TD-1";
+				s.surface = [
+					{
+						x: -40,
+						y: 10
+					},
+					{
+						x: 0,
+						y: 10
+					},
+					{
+						x: 20,
+						y: 0
+					},
+					{
+						x: 65,
+						y: 0
+					}
+				];
+				s.layers = [
+					{
+						id: "l1",
+						name: "Arcilla firme",
+						gamma: 19,
+						gammaSat: 20,
+						c: 30,
+						phi: 30,
+						bottom: [{
+							x: -40,
+							y: -2
+						}, {
+							x: 65,
+							y: -2
+						}],
+						bedrock: false
+					},
+					{
+						id: "l2",
+						name: "Estrato débil (arcilla blanda)",
+						gamma: 18,
+						gammaSat: 18,
+						c: 4,
+						phi: 10,
+						bottom: [{
+							x: -40,
+							y: -2.6
+						}, {
+							x: 65,
+							y: -2.6
+						}],
+						bedrock: false
+					},
+					{
+						id: "l3",
+						name: "Arena densa",
+						gamma: 20,
+						gammaSat: 21,
+						c: 0,
+						phi: 36,
+						bottom: [],
+						bedrock: false
+					}
+				];
+				s.water = {
+					on: true,
+					pts: [
+						{
+							x: -40,
+							y: 4
+						},
+						{
+							x: 0,
+							y: 3.5
+						},
+						{
+							x: 20,
+							y: -.3
+						},
+						{
+							x: 65,
+							y: -.3
+						}
+					]
+				};
+				s.loads = [{
+					x1: -15,
+					x2: -3,
+					q: 10
+				}];
+				s.search = {
+					...s.search,
+					method: "spencer",
+					shape: "noncircular"
+				};
 				return s;
 			}
 		},
@@ -37614,7 +38121,7 @@ function slopeBlocks(inp, res, fmt, d) {
 	const deg = (r) => r * 180 / Math.PI;
 	d.h1("Generalidades");
 	d.h2("Objeto y alcance");
-	d.p(`Esta memoria presenta el análisis de estabilidad del talud «${inp.name}» por equilibrio límite, con superficies de falla circulares y el método de las dovelas. Para cada caso de carga se busca la superficie de menor factor de seguridad con el método de ${mLabel} y, sobre ella, se calculan además los factores de seguridad de Fellenius, Bishop simplificado, Janbu simplificado y Spencer. El factor de seguridad se compara con el mínimo exigido en cada caso.`, { align: "justify" });
+	d.p(`Esta memoria presenta el análisis de estabilidad del talud «${inp.name}» por equilibrio límite, con superficies de falla ${inp.search.shape === "noncircular" ? "circulares y no circulares (poligonales)" : "circulares"} y el método de las dovelas. Para cada caso de carga se busca la superficie de menor factor de seguridad con el método de ${mLabel} y, sobre ella, se calculan además los factores de seguridad de Fellenius, Bishop simplificado, Janbu simplificado y Spencer. El factor de seguridad se compara con el mínimo exigido en cada caso.`, { align: "justify" });
 	d.h2("Normas y referencias");
 	d.bullets([
 		"Duncan, J. M., Wright, S. G. y Brandon, T. L. (2014). Soil Strength and Slope Stability, 2.ª ed. Wiley.",
@@ -37627,7 +38134,7 @@ function slopeBlocks(inp, res, fmt, d) {
 	d.h2("Hipótesis de cálculo");
 	d.bullets([
 		"Problema plano (deformación plana), por metro de ancho del talud. Suelo rígido-plástico con criterio de Mohr–Coulomb τ = c′ + (σ − u)·tanφ′; con φ = 0, c es la resistencia no drenada su.",
-		"Superficies de falla circulares. La masa deslizante se divide en dovelas verticales de igual ancho; las propiedades de la base son las del estrato en el centro de la base.",
+		inp.search.shape === "noncircular" ? "Superficies de falla circulares y poligonales. Las poligonales deben ser cinemáticamente admisibles: la inclinación de la base no aumenta de la entrada a la salida. La masa deslizante se divide en dovelas verticales (con un borde en cada vértice); las propiedades de la base son las del estrato en el centro de la base." : "Superficies de falla circulares. La masa deslizante se divide en dovelas verticales de igual ancho; las propiedades de la base son las del estrato en el centro de la base.",
 		"El factor de seguridad es el mismo en toda la superficie: F = resistencia al corte disponible / resistencia movilizada.",
 		"La presión de poros en la base es u = γw·hw, con hw la altura vertical del nivel freático (línea piezométrica) sobre el centro de la base. Bajo el nivel freático se usa γsat; sobre él, γ. El agua libre sobre la superficie se considera como carga vertical.",
 		"Las sobrecargas son verticales y uniformes sobre la superficie. En los casos sísmicos, kh·W actúa horizontalmente hacia el pie del talud en el centro de gravedad de cada dovela y kv·W verticalmente (positivo hacia arriba).",
@@ -37734,6 +38241,7 @@ function slopeBlocks(inp, res, fmt, d) {
 	d.h2("Parámetros de la búsqueda");
 	d.kv([
 		["Método de búsqueda", mLabel],
+		["Forma de las superficies", inp.search.shape === "noncircular" ? `no circulares: círculos críticos convertidos en poligonales de ${inp.search.nVertices} tramos${inp.search.block ? " y superficies de bloque por los contactos entre estratos" : ""}, optimizados vértice a vértice` : "circulares"],
 		["Malla", `${inp.search.nEntry} entradas × ${inp.search.nExit} salidas × ${inp.search.nRadius} radios${inp.search.refine ? ", afinada con búsqueda local" : ""}`],
 		["Zona de entrada", inp.search.auto ? "toda la superficie" : `x = ${f(inp.search.entry.x1, 2)} a ${f(inp.search.entry.x2, 2)} m`],
 		["Zona de salida", inp.search.auto ? "toda la superficie" : `x = ${f(inp.search.exit.x1, 2)} a ${f(inp.search.exit.x2, 2)} m`],
@@ -37760,6 +38268,15 @@ function slopeBlocks(inp, res, fmt, d) {
 		"Spencer: Qi = [c′·l + (Wv·cosα − H·senα − u·l)·tanφ′ − F·(Wv·senα + H·cosα)] / [F·cos(α+θ) + tanφ′·sen(α+θ)]",
 		"Spencer: fuerzas ΣQi = 0;  momentos R·ΣQi·cos(α+θ) + ΣH·(yg − yb) = 0;  se busca θ (constante) que da el mismo F en ambas ecuaciones."
 	], "Ecuaciones");
+	if (inp.search.shape === "noncircular" || res.cases.some((c) => c.critical?.kind === "poly" || c.manual?.kind === "poly")) {
+		d.eq([
+			"Momentos respecto de un punto O (xo, yo):  F = Σ[(c′·l + N′·tanφ′)·a] / Σ[τW + τH + τN]",
+			"a = −[(x − xo)·senα + (yb − yo)·cosα];  τW = −(x − xo)·Wv;  τH = −(yg − yo)·H;  τN = (x − xo)·N·cosα − (yb − yo)·N·senα;  N = N′ + u·l",
+			"Bishop generalizado:  N = [Wv − (c′·l − u·l·tanφ′)·senα/F] / mα;   Fellenius generalizado:  N′ = Wv·cosα − H·senα − u·l ≥ 0",
+			"Spencer en superficie cualquiera: momentos ΣQi·[(x − xo)·senθ − (yb − yo)·cosθ] + ΣH·(yg − yb) = 0 (con ΣQi = 0 el resultado no depende de O)"
+		], "Superficies no circulares");
+		d.p("En las superficies no circulares O es el centro del círculo que pasa por la entrada, el punto más profundo y la salida. Bishop y Fellenius satisfacen solo el equilibrio de momentos respecto de ese punto, por lo que su resultado depende de él; Spencer satisface fuerzas y momentos y es el método de referencia para estas superficies. En un círculo con O en su centro, a = R y τN = 0, y las expresiones coinciden con las anteriores.", { align: "justify" });
+	}
 	d.p("xc, yc y R son el centro y el radio del círculo; yg es la cota del centro de gravedad de la dovela y yb la del centro de su base; d es la profundidad máxima de la superficie bajo la cuerda entrada–salida de longitud L. Fellenius y Bishop satisfacen el equilibrio de momentos respecto del centro del círculo; Janbu, el de fuerzas horizontales; Spencer, ambos.", { align: "justify" });
 	d.h1("Resultados");
 	res.cases.forEach((cr, k) => {
@@ -37770,8 +38287,7 @@ function slopeBlocks(inp, res, fmt, d) {
 			return;
 		}
 		d.kv([
-			["Centro del círculo crítico", `(${n("len", c.circle.xc, 2)}; ${n("len", c.circle.yc, 2)}) ${fmt.l("len")}`],
-			["Radio R", u("len", c.circle.R, 2)],
+			...c.circle ? [["Centro del círculo crítico", `(${n("len", c.circle.xc, 2)}; ${n("len", c.circle.yc, 2)}) ${fmt.l("len")}`], ["Radio R", u("len", c.circle.R, 2)]] : [["Superficie crítica", `no circular, ${c.pts.length} vértices`], ["Eje de giro O (Bishop / Fellenius)", `(${n("len", c.pivot.x, 2)}; ${n("len", c.pivot.y, 2)}) ${fmt.l("len")}`]],
 			["Entrada / salida", `x = ${n("len", c.xEntry, 2)} / ${n("len", c.xExit, 2)} ${fmt.l("len")}`],
 			["Peso de la masa deslizante", u("lforce", c.Wtot, 0)],
 			["Profundidad máxima", u("len", c.maxDepth, 2)],
@@ -37830,11 +38346,46 @@ function slopeBlocks(inp, res, fmt, d) {
 			kv: cr.case.kv
 		};
 		let sNum = 0, sDen = 0;
+		if (!c.circle) d.table([
+			"Vértice",
+			`x (${fmt.l("len")})`,
+			`y (${fmt.l("len")})`
+		], c.pts.map((q, i) => [
+			String(i + 1),
+			n("len", q.x, 2),
+			n("len", q.y, 2)
+		]), {
+			align: [
+				"c",
+				"r",
+				"r"
+			],
+			widths: [
+				4,
+				8,
+				8
+			],
+			caption: "Tabla. Vértices de la superficie crítica no circular"
+		});
+		const sx = res.mirrored ? -1 : 1;
+		const O = {
+			x: sx * c.pivot.x,
+			y: c.pivot.y
+		};
 		const rows = c.slices.map((s, i) => {
 			const wv = s.W * (1 - ld.kv) + s.Q;
 			const m = mAlpha(s, Fb);
-			const num = (s.c * s.b + Math.max(wv - s.u * s.b, 0) * Math.tan(s.phi)) / m;
-			const den = wv * Math.sin(s.alpha) + ld.kh * s.W * (c.circle.yc - s.yg) / c.circle.R;
+			let num, den;
+			if (c.circle) {
+				num = (s.c * s.b + Math.max(wv - s.u * s.b, 0) * Math.tan(s.phi)) / m;
+				den = wv * Math.sin(s.alpha) + ld.kh * s.W * (c.circle.yc - s.yg) / c.circle.R;
+			} else {
+				const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha), tp = Math.tan(s.phi), U = s.u * s.l, H = ld.kh * s.W;
+				const dx = sx * s.x - O.x, dy = s.yb - O.y, a = -(dx * sa + dy * ca);
+				const N = (wv - (s.c * s.l - U * tp) * sa / Fb) / m;
+				num = (s.c * s.l + Math.max(N - U, 0) * tp) * a;
+				den = -dx * wv - (s.yg - O.y) * H + dx * N * ca - dy * N * sa;
+			}
 			sNum += num;
 			sDen += den;
 			return [
@@ -37896,10 +38447,10 @@ function slopeBlocks(inp, res, fmt, d) {
 			],
 			small: true,
 			boldLast: true,
-			caption: `Tabla. Dovelas de la superficie crítica, ancho b = ${n("len", c.slices[0]?.b ?? 0, 3)} ${fmt.l("len")} (Bishop: Resist. = [c′·b + (Wv − u·b)·tanφ′]/mα; Motor = Wv·senα + H·(yc − yg)/R)`
+			caption: c.circle ? `Tabla. Dovelas de la superficie crítica, ancho b = ${n("len", c.slices[0]?.b ?? 0, 3)} ${fmt.l("len")} (Bishop: Resist. = [c′·b + (Wv − u·b)·tanφ′]/mα; Motor = Wv·senα + H·(yc − yg)/R)` : `Tabla. Dovelas de la superficie crítica no circular (Bishop generalizado respecto de O: Resist. = (c′·l + N′·tanφ′)·a en kN·m/m; Motor = τW + τH + τN)`
 		});
 		d.p(`Bishop: F = ΣResist. / ΣMotor = ${f(sNum, 1)} / ${f(sDen, 1)} = ${f(sNum / sDen, 3)}${cr.case.FSmin ? ` ${sNum / sDen >= cr.case.FSmin ? "≥" : "<"} FS mínimo ${f(cr.case.FSmin, 2)}` : ""}.`);
-		if (cr.manual) d.p(`Superficie definida por el usuario: centro (${n("len", cr.manual.circle.xc, 2)}; ${n("len", cr.manual.circle.yc, 2)}), R = ${u("len", cr.manual.circle.R, 2)} → F = ${f(cr.manual.F, 3)} (${mLabel}); Fellenius ${f(cr.manual.fs.fellenius, 3)}, Bishop ${f(cr.manual.fs.bishop, 3)}, Janbu ${f(cr.manual.fs.janbu, 3)}${cr.manual.fs.spencer !== null ? `, Spencer ${f(cr.manual.fs.spencer, 3)}` : ""}.`);
+		if (cr.manual) d.p(`Superficie definida por el usuario: ${surfaceLabel(cr.manual)} → F = ${f(cr.manual.F, 3)} (${mLabel}); Fellenius ${f(cr.manual.fs.fellenius, 3)}, Bishop ${f(cr.manual.fs.bishop, 3)}, Janbu ${f(cr.manual.fs.janbu, 3)}${cr.manual.fs.spencer !== null ? `, Spencer ${f(cr.manual.fs.spencer, 3)}` : ""}.`);
 	});
 	d.h1("Resumen de verificaciones");
 	d.status(res.checks.map((c) => ({
@@ -37916,7 +38467,7 @@ function slopeBlocks(inp, res, fmt, d) {
 	}
 	d.h2("Limitaciones");
 	d.bullets([
-		"Solo se analizan superficies circulares; en suelos con estratos débiles delgados o contactos inclinados pueden ser más críticas superficies no circulares o de bloque.",
+		inp.search.shape === "noncircular" ? "Las superficies no circulares se obtienen optimizando poligonales desde los círculos críticos y desde bloques por los contactos entre estratos; un estrato débil muy delgado que no coincida con un contacto definido puede requerir una superficie del usuario." : "Solo se analizan superficies circulares; en suelos con estratos débiles delgados o contactos inclinados pueden ser más críticas superficies no circulares o de bloque (active «superficies no circulares»).",
 		"La búsqueda es por malla y afinamiento local: no garantiza el mínimo global. Revise que la superficie crítica no quede en los bordes de la zona de búsqueda ni del modelo.",
 		"El análisis pseudoestático no estima desplazamientos; para taludes críticos ante sismo conviene un análisis de desplazamientos (Newmark) o dinámico.",
 		"No se incluyen refuerzos (anclajes, clavos, geosintéticos), grietas de tracción ni presiones de poros por flujo no hidrostático distintas de la línea piezométrica.",
@@ -269899,7 +270450,7 @@ function summarize(kind, inp, res, units = "SI", withRebar = true) {
 		key["Estratos"] = s.layers.map((l) => `${l.name} (c=${l.c} kPa, φ=${l.phi}°)`).join("; ");
 		for (const c of r.cases) {
 			const cr = c.critical;
-			key[`FS ${c.case.name}`] = cr ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : "—"}; círculo (${fmt.d(cr.circle.xc, 2)}; ${fmt.d(cr.circle.yc, 2)}) R = ${fmt.d(cr.circle.R, 2)} m` : "sin superficie válida";
+			key[`FS ${c.case.name}`] = cr ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : "—"}; ${surfaceLabel(cr)}` : "sin superficie válida";
 		}
 	} else {
 		const r = res;
@@ -270250,7 +270801,7 @@ Los resultados son una ayuda de cálculo y deben ser revisados por un ingeniero 
 var FIELD_GUIDE = {
 	footing: `Campos principales: name; preset (rect, circle, ngon, L, T, trapezoid, triangle, poly) y presetParams (B, L, D…, m) o vertices [{x,y}] para poly; h (espesor), Df (desplante), cover; fc, fy; barX, barY ('#4'…'#11' en ASTM); topSteel; qa (kPa admisible), mu, adhesion, gammaS, surcharge; fsSliding, fsOverturning; loadMode ('cases' o 'envelope'); columns[]: {id, name, x, y, geom: {shape: rect|circle|ngon|L|T|I|cross|poly, b, h, D, t, tw, rot…}, loads: {D,L,W,E: {P,Vx,Vy,Mx,My}}}; combos[]: {id, name, kind: service|ultimate, D, L, W, E, qaFactor}.`,
 	wall: `Campos principales: name; type (${WALL_TYPES.map((t) => t.id).join(", ")}); H (altura de pantalla), tTop, tBot, Lt (pie), Lh (talón), hb, hbTip, Df; key {enabled, x, b, d}; fill {gamma, gammaSat, phi, beta (talud), q (sobrecarga kPa)}; hw (nivel freático); found {gamma, phi, c, qa, mu, ca, bearingMode: qa|calc}; passive {use, factor, ignoreTop}; theory (rankine|coulomb), delta; seismic {on, kh, kv}; pool {on, hwi, closed}; brace {on, levels[m], base: fixed|pinned, k0, floor} (muros de sótano); mat {fc, fy, cover, barStem, barHeel, barToe…}; factors {fsOT, fsSL, fsOTe, fsSLe…}; cf {s, t…} contrafuertes; gab (gaviones).`,
-	slope: `Campos principales: name; surface [{x,y}] (superficie del terreno de izquierda a derecha, m); layers[] (de arriba hacia abajo): {id, name, gamma, gammaSat (kN/m³), c (kPa; su si phi = 0), phi (°), bottom [{x,y}] (contorno inferior; el último estrato no lo usa), bedrock (impenetrable)}; water {on, pts [{x,y}]} (línea piezométrica); loads[] {x1, x2, q (kPa)}; cases[] {id, name, kh, kv (positivo hacia arriba), FSmin, water}; search {method: bishop|spencer|janbu|fellenius, nEntry, nExit, nRadius, nSlices, minDepth, auto, entry {x1,x2}, exit {x1,x2}, refine}; manual {on, xc, yc, R} (círculo dado).`,
+	slope: `Campos principales: name; surface [{x,y}] (superficie del terreno de izquierda a derecha, m); layers[] (de arriba hacia abajo): {id, name, gamma, gammaSat (kN/m³), c (kPa; su si phi = 0), phi (°), bottom [{x,y}] (contorno inferior; el último estrato no lo usa), bedrock (impenetrable)}; water {on, pts [{x,y}]} (línea piezométrica); loads[] {x1, x2, q (kPa)}; cases[] {id, name, kh, kv (positivo hacia arriba), FSmin, water}; search {method: bishop|spencer|janbu|fellenius, shape: circular|noncircular (poligonales optimizadas; use spencer), nVertices, block (bloques por los contactos), nEntry, nExit, nRadius, nSlices, minDepth, auto, entry {x1,x2}, exit {x1,x2}, refine}; manual {on, kind: circle|poly, xc, yc, R, pts [{x,y}]} (superficie dada).`,
 	pile: `Campos principales: name; pile {kind: concrete|pipe|hpile, shape, D, fc, fy, nBars, bar, L (embebida), Lu, head: fixed|free, nh, yAllow, install: driven|bored, hp (perfil H), t (tubo)}; layout {mode: grid|ring|custom, nx, ny, sx, sy, …}; cap {shape, h, edge, barX, barY, topSteel, fc, fy…}; column {geom, x, y}; moreColumns[] (columnas adicionales con id, name, geom, x, y); geo {mode: static|user, QaC, QaT, FS, Df, layers[]: {name, thk, kind: cohesive|granular|direct|rock, su, phi, gamma, qu, rqd…}, groupEff, liqOn…}; combos[]: {id, name, kind: service|ultimate, qaFactor, P, Vx, Vy, Mx, My, extra?: {idColumna: {P,Vx,Vy,Mx,My}}, eq?}.`
 };
 var kindZ = _enum([

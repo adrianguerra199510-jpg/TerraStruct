@@ -1,6 +1,6 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings2, Mountain, Layers, Droplets, ArrowDownToLine, Activity, Search, Eye, ListChecks, FileText, Table2, Plus, Trash2, CheckCircle2, XCircle, ArrowUp, ArrowDown, Crosshair } from 'lucide-react';
-import { SlopeInput, SlopeLayer, SlopeResults, analyzeSlope, SLOPE_METHODS, SlopeMethod, defaultSlopeCases, mAlpha } from '../core/slope';
+import { SlopeInput, SlopeLayer, SlopeResults, analyzeSlope, SLOPE_METHODS, SlopeMethod, SlopeShape, defaultSlopeCases, mAlpha } from '../core/slope';
 import { Pt } from '../core/geometry';
 import { Acc, Alert, Card, Check, CheckCard, CellNum, CellText, Kpi, Num, Sel, Tabs, Tbl, Txt, useUnits } from './common';
 import { DARK, LIGHT } from '../draw/svg';
@@ -40,16 +40,24 @@ export function SlopePage({ data, onChange, theme, info }: { data: SlopeInput; o
   const [ci, setCi] = useState(0);
   const [showSurf, setShowSurf] = useState(true);
   const [showSlices, setShowSlices] = useState(true);
-  // el análisis se recalcula con el valor diferido para que la edición no se trabe
-  const deferred = useDeferredValue(data);
-  const res = useMemo<SlopeResults | { error: string }>(() => {
+  // el análisis se recalcula poco después de la última edición (las superficies no circulares son más costosas)
+  const compute = (d: SlopeInput): SlopeResults | { error: string } => {
     try {
-      return analyzeSlope(deferred);
+      return analyzeSlope(d);
     } catch (e: any) {
       console.error(e);
       return { error: e?.message ?? String(e) };
     }
-  }, [deferred]);
+  };
+  const [st, setSt] = useState(() => ({ inp: data, res: compute(data) }));
+  useEffect(() => {
+    if (st.inp === data) return;
+    const t = setTimeout(() => setSt({ inp: data, res: compute(data) }), data.search.shape === 'noncircular' ? 450 : 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  const deferred = st.inp;
+  const res = st.res;
   const ok = !('error' in res) ? res : null;
   const th = theme === 'dark' ? DARK : LIGHT;
   const set = (patch: Partial<SlopeInput>) => onChange({ ...data, ...patch });
@@ -179,6 +187,13 @@ export function SlopePage({ data, onChange, theme, info }: { data: SlopeInput; o
 
         <Acc title="Búsqueda de la superficie crítica" icon={<Search size={18} />}>
           <Sel<SlopeMethod> label="Método de búsqueda" value={data.search.method} onChange={(v) => setSearch({ method: v })} options={SLOPE_METHODS.map((m) => ({ id: m.id, label: m.label }))} hint="Los demás métodos se evalúan sobre la superficie crítica encontrada" />
+          <Sel<SlopeShape> label="Forma de las superficies" value={data.search.shape} onChange={(v) => setSearch(v === 'noncircular' && (data.search.method === 'bishop' || data.search.method === 'fellenius') ? { shape: v, method: 'spencer' } : { shape: v })} options={[{ id: 'circular', label: 'Circulares' }, { id: 'noncircular', label: 'No circulares (poligonales optimizadas)' }]} hint={data.search.shape === 'noncircular' ? 'Parte de los círculos críticos y de bloques por los contactos entre estratos, y mueve los vértices hasta el FS mínimo. Recomendado: Spencer.' : undefined} />
+          {data.search.shape === 'noncircular' && (
+            <div className="grid2">
+              <Num label="Tramos de la poligonal" value={data.search.nVertices} onChange={(v) => setSearch({ nVertices: Math.max(3, Math.min(20, Math.round(v))) })} min={3} max={20} />
+              <div style={{ alignSelf: 'end' }}><Check label="Bloques por los contactos" value={data.search.block} onChange={(v) => setSearch({ block: v })} hint="Base a lo largo del contacto inferior de cada estrato" /></div>
+            </div>
+          )}
           <div className="grid2">
             <Num label="Puntos de entrada" value={data.search.nEntry} onChange={(v) => setSearch({ nEntry: Math.max(3, Math.round(v)) })} min={3} />
             <Num label="Puntos de salida" value={data.search.nExit} onChange={(v) => setSearch({ nExit: Math.max(3, Math.round(v)) })} min={3} />
@@ -199,14 +214,24 @@ export function SlopePage({ data, onChange, theme, info }: { data: SlopeInput; o
         </Acc>
 
         <Acc title="Superficie definida por el usuario" icon={<Crosshair size={18} />}>
-          <Check label="Evaluar además un círculo dado" value={data.manual.on} onChange={(v) => set({ manual: { ...data.manual, on: v } })} />
-          {data.manual.on && (
+          <Check label="Evaluar además una superficie dada" value={data.manual.on} onChange={(v) => set({ manual: { ...data.manual, on: v } })} />
+          {data.manual.on && <Sel label="Tipo" value={data.manual.kind} onChange={(v) => set({ manual: { ...data.manual, kind: v } })} options={[{ id: 'circle', label: 'Círculo (centro y radio)' }, { id: 'poly', label: 'Poligonal (vértices)' }]} />}
+          {data.manual.on && data.manual.kind === 'poly' && (
+            <>
+              <div className="hint">Vértices de izquierda a derecha; el primero y el último se llevan a la superficie del terreno. No se exige admisibilidad cinemática.</div>
+              <PtsTable pts={data.manual.pts} onChange={(p) => set({ manual: { ...data.manual, pts: p } })} />
+              {ok?.cases[0]?.critical?.kind === 'poly' && (
+                <button className="btn small ghost" onClick={() => set({ manual: { ...data.manual, pts: ok.cases[0].critical!.pts.map((q) => ({ x: +q.x.toFixed(2), y: +q.y.toFixed(2) })) } })}>Copiar la crítica</button>
+              )}
+            </>
+          )}
+          {data.manual.on && data.manual.kind === 'circle' && (
             <div className="grid2">
               <Num label="Centro xc" q="len" value={data.manual.xc} onChange={(v) => set({ manual: { ...data.manual, xc: v } })} />
               <Num label="Centro yc" q="len" value={data.manual.yc} onChange={(v) => set({ manual: { ...data.manual, yc: v } })} />
               <Num label="Radio R" q="len" value={data.manual.R} onChange={(v) => set({ manual: { ...data.manual, R: v } })} min={0.5} />
-              {ok?.cases[0]?.critical && (
-                <button className="btn small ghost" style={{ alignSelf: 'end' }} onClick={() => { const c = ok.cases[0].critical!.circle; set({ manual: { on: true, xc: +c.xc.toFixed(2), yc: +c.yc.toFixed(2), R: +c.R.toFixed(2) } }); }}>Copiar el crítico</button>
+              {ok?.cases[0]?.critical?.circle && (
+                <button className="btn small ghost" style={{ alignSelf: 'end' }} onClick={() => { const c = ok.cases[0].critical!.circle!; set({ manual: { ...data.manual, on: true, kind: 'circle', xc: +c.xc.toFixed(2), yc: +c.yc.toFixed(2), R: +c.R.toFixed(2) } }); }}>Copiar el crítico</button>
               )}
             </div>
           )}
@@ -228,7 +253,7 @@ export function SlopePage({ data, onChange, theme, info }: { data: SlopeInput; o
         {ok && (tab === 'seccion' || tab === 'dovelas') && ok.cases.length > 1 && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="hint">Caso:</span>
-            {ok.cases.map((c, j) => <button key={c.case.id} className={'btn small' + (j === caseIdx ? ' primary' : ' ghost')} onClick={() => setCi(j)}>{c.case.name}{c.critical ? ` · FS ${c.critical.F.toFixed(2)}` : ''}</button>)}
+            {ok.cases.map((c, j) => <button key={c.case.id} className={'btn small' + (j === caseIdx ? ' primary' : ' ghost')} onClick={() => setCi(j)}>{c.case.name}{c.critical ? ` · FS ${c.critical.F.toFixed(3)}` : ''}</button>)}
           </div>
         )}
         {ok && tab === 'seccion' && cr && (
@@ -245,7 +270,9 @@ export function SlopePage({ data, onChange, theme, info }: { data: SlopeInput; o
             {cr.critical ? (
               <div className="grid3" style={{ gap: 12 }}>
                 <Kpi label={`FS (${SLOPE_METHODS.find((m) => m.id === data.search.method)?.short})`} value={<span style={{ color: cr.ok ? 'var(--ok)' : 'var(--bad)' }}>{cr.critical.F.toFixed(3)}</span>} sub={`mínimo exigido ${cr.case.FSmin.toFixed(2)}`} />
-                <Kpi label="Círculo crítico" value={`R = ${fmt.u('len', cr.critical.circle.R, 2)}`} sub={`centro (${fmt.n('len', cr.critical.circle.xc, 2)}; ${fmt.n('len', cr.critical.circle.yc, 2)})`} />
+                {cr.critical.circle
+                  ? <Kpi label="Círculo crítico" value={`R = ${fmt.u('len', cr.critical.circle.R, 2)}`} sub={`centro (${fmt.n('len', cr.critical.circle.xc, 2)}; ${fmt.n('len', cr.critical.circle.yc, 2)})`} />
+                  : <Kpi label="Superficie crítica" value="No circular" sub={`${cr.critical.pts.length} vértices · x = ${fmt.n('len', cr.critical.xEntry, 2)} a ${fmt.n('len', cr.critical.xExit, 2)}`} />}
                 <Kpi label="Masa deslizante" value={fmt.u('lforce', cr.critical.Wtot, 0)} sub={`profundidad máx. ${fmt.n('len', cr.critical.maxDepth, 2)} m · ${cr.nValid} superficies válidas`} />
               </div>
             ) : <Alert>No se encontró ninguna superficie válida para este caso.</Alert>}
