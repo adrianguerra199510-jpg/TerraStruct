@@ -1,18 +1,20 @@
 import { ICON_PNG } from '../report/iconData';
 import React from 'react';
-import { Building2, BrickWall, Pickaxe, FilePlus2, FolderOpen, Download, ArrowRight, FileText, Shapes, ShieldCheck, Sparkles } from 'lucide-react';
+import { Building2, BrickWall, Pickaxe, FilePlus2, FolderOpen, Download, ArrowRight, FileText, Shapes, ShieldCheck, Sparkles, MountainSnow } from 'lucide-react';
 import { Card } from './common';
-import { exampleFootings, exampleWalls, examplePiles } from '../state';
+import { exampleFootings, exampleWalls, examplePiles, exampleSlopes } from '../state';
+import { SlopeInput } from '../core/slope';
 import { PileInput } from '../core/pileTypes';
 import { WALL_TYPES } from '../core/wallTypes';
 import { FootingInput } from '../core/footing';
 import { WallInput } from '../core/wallTypes';
 
 export function Home({
-  onGo, onAddFooting, onAddWall, onAddPile, onOpen, onSave, onNew,
+  onGo, onAddFooting, onAddWall, onAddPile, onAddSlope, onOpen, onSave, onNew,
 }: {
-  onGo: (m: 'footing' | 'wall' | 'pile' | 'project') => void;
+  onGo: (m: 'footing' | 'wall' | 'pile' | 'slope' | 'project') => void;
   onAddPile: (p: PileInput) => void;
+  onAddSlope: (s: SlopeInput) => void;
   onAddFooting: (f: FootingInput) => void;
   onAddWall: (w: WallInput) => void;
   onOpen: () => void;
@@ -22,13 +24,14 @@ export function Home({
   const ex = exampleFootings();
   const exw = exampleWalls();
   const exp = examplePiles();
+  const exs = exampleSlopes();
   return (
     <div className="stack" style={{ maxWidth: 1180, margin: '0 auto' }}>
       <div className="hero">
         <div>
           <h1>TerraStruct</h1>
           <p>
-            Análisis y diseño de <b>fundaciones</b> de cualquier geometría y <b>muros de retención</b> de cualquier tipología. Calcule, verifique y exporte su <b>memoria de cálculo</b> en PDF o Word.
+            Análisis y diseño de <b>fundaciones</b> de cualquier geometría, <b>muros de retención</b> de cualquier tipología y <b>estabilidad de taludes</b>. Calcule, verifique y exporte su <b>memoria de cálculo</b> en PDF o Word.
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button className="btn accent" onClick={() => onGo('footing')}><Building2 size={17} /> Diseñar una fundación</button>
@@ -66,6 +69,15 @@ export function Home({
             </p>
           </div>
         </div>
+        <div className="card big-card" onClick={() => onGo('slope')}>
+          <div className="bub" style={{ background: 'linear-gradient(135deg,#8a6a2f,#c79a4a)' }}><MountainSnow size={28} /></div>
+          <div>
+            <h3>Estabilidad de taludes</h3>
+            <p className="hint" style={{ fontSize: 13, margin: '4px 0 0' }}>
+              Equilibrio límite con superficies circulares y búsqueda automática: Bishop, Janbu, Spencer y Fellenius. Estratos, nivel freático, sobrecargas y sismo pseudoestático.
+            </p>
+          </div>
+        </div>
         <div className="card big-card" onClick={() => onGo('project')}>
           <div className="bub" style={{ background: 'linear-gradient(135deg,#138a48,#33b36b)' }}><FileText size={28} /></div>
           <div>
@@ -92,6 +104,13 @@ export function Home({
             <b style={{ fontSize: 13 }}>Pilotes y cabezales</b>
             {exp.map((e) => (
               <button key={e.title} className="btn ghost" style={{ justifyContent: 'space-between', textAlign: 'left' }} onClick={() => onAddPile(e.make())}>
+                <span><b>{e.title}</b><br /><span className="hint">{e.desc}</span></span>
+                <ArrowRight size={16} />
+              </button>
+            ))}
+            <b style={{ fontSize: 13, marginTop: 8 }}>Estabilidad de taludes</b>
+            {exs.map((e) => (
+              <button key={e.title} className="btn ghost" style={{ justifyContent: 'space-between', textAlign: 'left' }} onClick={() => onAddSlope(e.make())}>
                 <span><b>{e.title}</b><br /><span className="hint">{e.desc}</span></span>
                 <ArrowRight size={16} />
               </button>

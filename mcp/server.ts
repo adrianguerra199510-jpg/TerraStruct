@@ -1,4 +1,4 @@
-// Servidor MCP de TerraStruct (stdio): permite a Claude u otro cliente MCP analizar y diseñar zapatas, muros y pilotes,
+// Servidor MCP de TerraStruct (stdio): permite a Claude u otro cliente MCP analizar y diseñar zapatas, muros, pilotes y taludes,
 // obtener dibujos, generar memorias de cálculo PDF/Word y editar proyectos .terrastruct.json que abre la aplicación.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -16,13 +16,13 @@ import { defaultInfo, deepMerge } from '../src/state';
 declare const __TS_VERSION__: string;
 const VERSION = typeof __TS_VERSION__ === 'string' ? __TS_VERSION__ : '1.0.0';
 
-const INSTRUCTIONS = `TerraStruct analiza y diseña fundaciones (zapatas de cualquier forma, ACI 318), pilotes con cabezal y muros de retención, y genera memorias de cálculo en PDF y Word.
+const INSTRUCTIONS = `TerraStruct analiza y diseña fundaciones (zapatas de cualquier forma, ACI 318), pilotes con cabezal y muros de retención, analiza la estabilidad de taludes (equilibrio límite) y genera memorias de cálculo en PDF y Word.
 
 Convenciones (todas las entradas en SI): longitudes en m, fuerzas en kN, momentos en kN·m, presiones en kPa, f'c y fy en MPa, pesos unitarios en kN/m³, ángulos en grados. P positiva = compresión. Mx aumenta la presión hacia +y y My hacia +x. Los muros se calculan por metro lineal.
 El parámetro "units" (SI o TEC = tonf, kgf/cm²) solo cambia cómo se muestran los resultados.
 
 Flujo recomendado:
-1. list_examples / get_input para ver todos los campos de la entrada de un tipo de elemento (footing, wall, pile).
+1. list_examples / get_input para ver todos los campos de la entrada de un tipo de elemento (footing, wall, pile, slope).
 2. analyze con "example" (o los valores por defecto) como base y "input" con solo los campos que cambian. Los objetos se mezclan; los arreglos (columns, combos, layers, vertices…) se reemplazan completos.
 3. auto_design para que el programa dimensione una zapata de una columna o el grupo de pilotes y su cabezal.
 4. draw para ver figuras (planta, cortes, armado, diagramas) y report para la memoria PDF/Word.
@@ -32,11 +32,12 @@ Los resultados son una ayuda de cálculo y deben ser revisados por un ingeniero 
 const FIELD_GUIDE: Record<Kind, string> = {
   footing: `Campos principales: name; preset (rect, circle, ngon, L, T, trapezoid, triangle, poly) y presetParams (B, L, D…, m) o vertices [{x,y}] para poly; h (espesor), Df (desplante), cover; fc, fy; barX, barY ('#4'…'#11' en ASTM); topSteel; qa (kPa admisible), mu, adhesion, gammaS, surcharge; fsSliding, fsOverturning; loadMode ('cases' o 'envelope'); columns[]: {id, name, x, y, geom: {shape: rect|circle|ngon|L|T|I|cross|poly, b, h, D, t, tw, rot…}, loads: {D,L,W,E: {P,Vx,Vy,Mx,My}}}; combos[]: {id, name, kind: service|ultimate, D, L, W, E, qaFactor}.`,
   wall: `Campos principales: name; type (${WALL_TYPES.map((t) => t.id).join(', ')}); H (altura de pantalla), tTop, tBot, Lt (pie), Lh (talón), hb, hbTip, Df; key {enabled, x, b, d}; fill {gamma, gammaSat, phi, beta (talud), q (sobrecarga kPa)}; hw (nivel freático); found {gamma, phi, c, qa, mu, ca, bearingMode: qa|calc}; passive {use, factor, ignoreTop}; theory (rankine|coulomb), delta; seismic {on, kh, kv}; pool {on, hwi, closed}; brace {on, levels[m], base: fixed|pinned, k0, floor} (muros de sótano); mat {fc, fy, cover, barStem, barHeel, barToe…}; factors {fsOT, fsSL, fsOTe, fsSLe…}; cf {s, t…} contrafuertes; gab (gaviones).`,
+  slope: `Campos principales: name; surface [{x,y}] (superficie del terreno de izquierda a derecha, m); layers[] (de arriba hacia abajo): {id, name, gamma, gammaSat (kN/m³), c (kPa; su si phi = 0), phi (°), bottom [{x,y}] (contorno inferior; el último estrato no lo usa), bedrock (impenetrable)}; water {on, pts [{x,y}]} (línea piezométrica); loads[] {x1, x2, q (kPa)}; cases[] {id, name, kh, kv (positivo hacia arriba), FSmin, water}; search {method: bishop|spencer|janbu|fellenius, nEntry, nExit, nRadius, nSlices, minDepth, auto, entry {x1,x2}, exit {x1,x2}, refine}; manual {on, xc, yc, R} (círculo dado).`,
   pile: `Campos principales: name; pile {kind: concrete|pipe|hpile, shape, D, fc, fy, nBars, bar, L (embebida), Lu, head: fixed|free, nh, yAllow, install: driven|bored, hp (perfil H), t (tubo)}; layout {mode: grid|ring|custom, nx, ny, sx, sy, …}; cap {shape, h, edge, barX, barY, topSteel, fc, fy…}; column {geom, x, y}; moreColumns[] (columnas adicionales con id, name, geom, x, y); geo {mode: static|user, QaC, QaT, FS, Df, layers[]: {name, thk, kind: cohesive|granular|direct|rock, su, phi, gamma, qu, rqd…}, groupEff, liqOn…}; combos[]: {id, name, kind: service|ultimate, qaFactor, P, Vx, Vy, Mx, My, extra?: {idColumna: {P,Vx,Vy,Mx,My}}, eq?}.`,
 };
 
 // ---------------------------------------------------------------------------
-const kindZ = z.enum(['footing', 'wall', 'pile']).describe('Tipo de elemento: footing (zapata), wall (muro de retención), pile (pilotes y cabezal)');
+const kindZ = z.enum(['footing', 'wall', 'pile', 'slope']).describe('Tipo de elemento: footing (zapata), wall (muro de retención), pile (pilotes y cabezal), slope (estabilidad de talud)');
 const unitsZ = z.enum(['SI', 'TEC']).optional().describe('Unidades para mostrar los resultados (SI por defecto)');
 const baseShape = {
   kind: kindZ,

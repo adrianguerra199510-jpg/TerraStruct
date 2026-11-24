@@ -1,7 +1,7 @@
 import { ICON_PNG } from '../report/iconData';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Home as HomeIcon, Building2, BrickWall, Plus, Copy, Trash2, Moon, Sun, FileText, FolderOpen, Download, ClipboardList, FileSpreadsheet, Pickaxe,
+  Home as HomeIcon, Building2, BrickWall, Plus, Copy, Trash2, Moon, Sun, FileText, FolderOpen, Download, ClipboardList, FileSpreadsheet, Pickaxe, MountainSnow,
 } from 'lucide-react';
 import { Project, Item, loadProject, saveProject, newProject, normalizeProject, uid } from '../state';
 import { FootingInput, defaultFooting } from '../core/footing';
@@ -14,10 +14,12 @@ import { Home } from './Home';
 import { FootingPage } from './FootingPage';
 import { WallPage } from './WallPage';
 import { PilePage } from './PilePage';
+import { SlopePage } from './SlopePage';
+import { SlopeInput, defaultSlope } from '../core/slope';
 import { ImportDialog } from './ImportDialog';
 import { ReportButtons } from './ReportButtons';
 
-type Route = { m: 'home' } | { m: 'project' } | { m: 'footing'; id: string } | { m: 'wall'; id: string } | { m: 'pile'; id: string };
+type Route = { m: 'home' } | { m: 'project' } | { m: 'footing'; id: string } | { m: 'wall'; id: string } | { m: 'pile'; id: string } | { m: 'slope'; id: string };
 
 export function App() {
   const [project, setProject] = useState<Project>(() => loadProject());
@@ -36,6 +38,7 @@ export function App() {
 
   const footing = route.m === 'footing' ? project.footings.find((f) => f.id === route.id) : undefined;
   const pile = route.m === 'pile' ? project.piles.find((w) => w.id === route.id) : undefined;
+  const slope = route.m === 'slope' ? project.slopes.find((w) => w.id === route.id) : undefined;
   const wall = route.m === 'wall' ? project.walls.find((w) => w.id === route.id) : undefined;
 
   const addFooting = (data: FootingInput = defaultFooting()) => {
@@ -63,6 +66,15 @@ export function App() {
   const removePile = (id: string) => {
     setProject((p) => ({ ...p, piles: p.piles.filter((f) => f.id !== id) }));
     if (route.m === 'pile' && route.id === id) setRoute({ m: 'home' });
+  };
+  const addSlope = (data: SlopeInput = defaultSlope()) => {
+    const it: Item<SlopeInput> = { id: uid(), data: { ...data, name: uniqueName(data.name, project.slopes.map((f) => f.data.name)) } };
+    setProject((p) => ({ ...p, slopes: [...p.slopes, it] }));
+    setRoute({ m: 'slope', id: it.id });
+  };
+  const removeSlope = (id: string) => {
+    setProject((p) => ({ ...p, slopes: p.slopes.filter((f) => f.id !== id) }));
+    if (route.m === 'slope' && route.id === id) setRoute({ m: 'home' });
   };
   const addWall = (data: WallInput = defaultWall('cantilever')) => {
     const it: Item<WallInput> = { id: uid(), data: { ...data, name: uniqueName(data.name, project.walls.map((w) => w.data.name)) } };
@@ -102,9 +114,9 @@ export function App() {
   };
 
   const title =
-    route.m === 'home' ? 'Inicio' : route.m === 'project' ? 'Datos del proyecto y memoria completa' : route.m === 'footing' ? footing?.data.name ?? 'Fundación' : route.m === 'pile' ? pile?.data.name ?? 'Pilotes' : wall?.data.name ?? 'Muro';
+    route.m === 'home' ? 'Inicio' : route.m === 'project' ? 'Datos del proyecto y memoria completa' : route.m === 'footing' ? footing?.data.name ?? 'Fundación' : route.m === 'pile' ? pile?.data.name ?? 'Pilotes' : route.m === 'slope' ? slope?.data.name ?? 'Talud' : wall?.data.name ?? 'Muro';
   const sub =
-    route.m === 'footing' ? 'Fundación superficial · ACI 318' : route.m === 'pile' ? 'Pilotes y cabezal · ACI 318 / AISC 360' : route.m === 'wall' ? 'Muro de retención' : route.m === 'project' ? project.info.name : 'Fundaciones y muros de retención';
+    route.m === 'footing' ? 'Fundación superficial · ACI 318' : route.m === 'pile' ? 'Pilotes y cabezal · ACI 318 / AISC 360' : route.m === 'slope' ? 'Estabilidad de taludes · equilibrio límite' : route.m === 'wall' ? 'Muro de retención' : route.m === 'project' ? project.info.name : 'Fundaciones y muros de retención';
 
   return (
     <UnitsContext.Provider value={ctx}>
@@ -165,6 +177,20 @@ export function App() {
             </div>
           ))}
 
+          <div className="nav-title">
+            <span>Estabilidad de taludes</span>
+            <button className="nav-mini" title="Nuevo talud" onClick={() => addSlope()}><Plus size={15} /></button>
+          </div>
+          {project.slopes.map((s) => (
+            <div className="nav-item-row" key={s.id}>
+              <button className={'nav-btn' + (route.m === 'slope' && route.id === s.id ? ' active' : '')} onClick={() => setRoute({ m: 'slope', id: s.id })}>
+                <MountainSnow size={17} /> <span className="grow">{s.data.name}</span>
+              </button>
+              <button className="nav-mini" title="Duplicar" onClick={() => addSlope(structuredClone(s.data))}><Copy size={14} /></button>
+              <button className="nav-mini" title="Eliminar" onClick={() => confirm(`¿Eliminar «${s.data.name}»?`) && removeSlope(s.id)}><Trash2 size={14} /></button>
+            </div>
+          ))}
+
           <div className="nav-title"><span>Documento</span></div>
           <button className={'nav-btn' + (route.m === 'project' ? ' active' : '')} onClick={() => setRoute({ m: 'project' })}>
             <ClipboardList size={18} /> <span className="grow">Proyecto y memoria</span>
@@ -196,18 +222,20 @@ export function App() {
             <span className="spacer" />
             <span className="chip"><FileText size={13} /> {project.info.name}</span>
           </div>
-          <div className={'content' + (route.m === 'footing' || route.m === 'wall' || route.m === 'pile' ? ' fill' : '')}>
+          <div className={'content' + (route.m === 'footing' || route.m === 'wall' || route.m === 'pile' || route.m === 'slope' ? ' fill' : '')}>
             {route.m === 'home' && (
               <Home
                 onGo={(m) => {
                   if (m === 'project') setRoute({ m: 'project' });
                   else if (m === 'pile') (project.piles[0] ? setRoute({ m: 'pile', id: project.piles[0].id }) : addPile());
+                  else if (m === 'slope') (project.slopes[0] ? setRoute({ m: 'slope', id: project.slopes[0].id }) : addSlope());
                   else if (m === 'footing') setRoute(project.footings[0] ? { m: 'footing', id: project.footings[0].id } : { m: 'home' });
                   else setRoute(project.walls[0] ? { m: 'wall', id: project.walls[0].id } : { m: 'home' });
                 }}
                 onAddFooting={(f) => addFooting(f)}
                 onAddWall={(w) => addWall(w)}
                 onAddPile={(x) => addPile(x)}
+                onAddSlope={(x) => addSlope(x)}
                 onOpen={() => fileRef.current?.click()}
                 onSave={saveFile}
                 onNew={() => confirm('¿Descartar el proyecto actual y empezar uno nuevo?') && (setProject(newProject()), setRoute({ m: 'home' }))}
@@ -229,6 +257,15 @@ export function App() {
                 theme={project.theme}
                 info={project.info}
                 onChange={(d) => setProject((p) => ({ ...p, piles: p.piles.map((w) => (w.id === pile.id ? { ...w, data: d } : w)) }))}
+              />
+            )}
+            {route.m === 'slope' && slope && (
+              <SlopePage
+                key={slope.id}
+                data={slope.data}
+                theme={project.theme}
+                info={project.info}
+                onChange={(d) => setProject((p) => ({ ...p, slopes: p.slopes.map((w) => (w.id === slope.id ? { ...w, data: d } : w)) }))}
               />
             )}
             {route.m === 'wall' && wall && (

@@ -10,13 +10,15 @@ import { WallInput, WallType, WALL_TYPES, defaultWall } from '../src/core/wallTy
 import { analyzeWall, WallResults } from '../src/core/wall';
 import { PileInput, PileKind, defaultPileInput } from '../src/core/pileTypes';
 import { analyzePile, autoSizePile, PileResults } from '../src/core/pile';
+import { SlopeInput, SlopeResults, analyzeSlope, defaultSlope, SLOPE_METHODS } from '../src/core/slope';
+import { slopeSectionSvg } from '../src/draw/slopeDraw';
 import { footingPresetPoly } from '../src/core/shapes';
 import { makeFmt, UnitSystem, Fmt } from '../src/core/units';
 import {
-  Project, ProjectInfo, defaultInfo, deepMerge, normalizeFooting, normalizePile, normalizeProject, normalizeWall, newProject, uid,
-  exampleFootings, exampleWalls, examplePiles,
+  Project, ProjectInfo, defaultInfo, deepMerge, normalizeFooting, normalizePile, normalizeProject, normalizeWall, normalizeSlope, newProject, uid,
+  exampleFootings, exampleWalls, examplePiles, exampleSlopes,
 } from '../src/state';
-import { reportForFooting, reportForPile, reportForWall, reportForProject, Format } from '../src/report';
+import { reportForFooting, reportForPile, reportForWall, reportForSlope, reportForProject, Format } from '../src/report';
 import { ReportDoc } from '../src/report/model';
 import { makePdfBytes } from './pdf-node';
 import { makeDocxBlob } from '../src/report/docx';
@@ -25,11 +27,11 @@ import { wallSectionSvg, wallPlanSvg, wallElevationSvg, wallDiagramFigures } fro
 import { pilePlanSvg, pileSectionSvg, pileRebarPlanSvg, pileStmPlanSvg, pileStmElevationSvg, pileProfileSvg } from '../src/draw/pileDraw';
 import { pileStm3dSvg } from '../src/draw/pile3d';
 
-export type Kind = 'footing' | 'wall' | 'pile';
-export const KINDS: Kind[] = ['footing', 'wall', 'pile'];
-export const KIND_LABEL: Record<Kind, string> = { footing: 'Fundación (zapata)', wall: 'Muro de retención', pile: 'Pilotes y cabezal' };
+export type Kind = 'footing' | 'wall' | 'pile' | 'slope';
+export const KINDS: Kind[] = ['footing', 'wall', 'pile', 'slope'];
+export const KIND_LABEL: Record<Kind, string> = { footing: 'Fundación (zapata)', wall: 'Muro de retención', pile: 'Pilotes y cabezal', slope: 'Estabilidad de talud' };
 
-type AnyInput = FootingInput | WallInput | PileInput;
+type AnyInput = FootingInput | WallInput | PileInput | SlopeInput;
 
 // ---------------------------------------------------------------------------
 // Ejemplos y entradas
@@ -50,6 +52,7 @@ export function listExamples(kind?: Kind): ExampleRef[] {
       out.push({ kind: 'wall', index: i, title: e.title ?? t?.label ?? e.type, desc: e.desc ?? t?.desc ?? '' });
     });
   if (!kind || kind === 'pile') examplePiles().forEach((e, i) => out.push({ kind: 'pile', index: i, title: e.title, desc: e.desc }));
+  if (!kind || kind === 'slope') exampleSlopes().forEach((e, i) => out.push({ kind: 'slope', index: i, title: e.title, desc: e.desc }));
   return out;
 }
 
@@ -102,22 +105,27 @@ export function resolveInput(spec: InputSpec): AnyInput {
     }
     return normalizeWall(deepMerge(base, over));
   }
+  if (spec.kind === 'slope') {
+    const base = spec.example !== undefined ? findExample(exampleSlopes(), spec.example, 'slope') : defaultSlope();
+    return normalizeSlope(deepMerge(base, over));
+  }
   const base = spec.example !== undefined ? findExample(examplePiles(), spec.example, 'pile') : defaultPileInput(over?.pile?.kind ?? spec.pile_kind ?? 'concrete');
   return normalizePile(deepMerge(base, over));
 }
 
 export function normalizeFor(kind: Kind, raw: any): AnyInput {
-  return kind === 'footing' ? normalizeFooting(raw) : kind === 'wall' ? normalizeWall(raw) : normalizePile(raw);
+  return kind === 'footing' ? normalizeFooting(raw) : kind === 'wall' ? normalizeWall(raw) : kind === 'slope' ? normalizeSlope(raw) : normalizePile(raw);
 }
 
 // ---------------------------------------------------------------------------
 // Análisis y resúmenes
 // ---------------------------------------------------------------------------
-export type AnyResults = FootingResults | WallResults | PileResults;
+export type AnyResults = FootingResults | WallResults | PileResults | SlopeResults;
 
 export function analyze(kind: Kind, inp: AnyInput): AnyResults {
   if (kind === 'footing') return analyzeFooting(inp as FootingInput);
   if (kind === 'wall') return analyzeWall(inp as WallInput);
+  if (kind === 'slope') return analyzeSlope(inp as SlopeInput);
   return analyzePile(inp as PileInput);
 }
 
@@ -184,6 +192,17 @@ export function summarize(kind: Kind, inp: AnyInput, res: AnyResults, units: Uni
     key['Concreto'] = `${fmt.d(r.concreteVolume, 2)} m³/m`;
     key['Peso del muro'] = fmt.u('lforce', r.weightWall);
     if (withRebar) doc = reportForWall(w, fmt, defaultInfo());
+  } else if (kind === 'slope') {
+    const r = res as SlopeResults;
+    const s = inp as SlopeInput;
+    key['Método de búsqueda'] = SLOPE_METHODS.find((m) => m.id === s.search.method)?.short ?? s.search.method;
+    key['Estratos'] = s.layers.map((l) => `${l.name} (c=${l.c} kPa, φ=${l.phi}°)`).join('; ');
+    for (const c of r.cases) {
+      const cr = c.critical;
+      key[`FS ${c.case.name}`] = cr
+        ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : '—'}; círculo (${fmt.d(cr.circle.xc, 2)}; ${fmt.d(cr.circle.yc, 2)}) R = ${fmt.d(cr.circle.R, 2)} m`
+        : 'sin superficie válida';
+    }
   } else {
     const r = res as PileResults;
     const p = inp as PileInput;
@@ -257,7 +276,7 @@ export function safeJson(v: any, maxArray = 60, maxDepth = 7): any {
 export function autoDesign(kind: Kind, inp: AnyInput): { input: AnyInput; ok: boolean; note: string } {
   if (kind === 'footing') return autoSizeFooting(inp as FootingInput);
   if (kind === 'pile') return autoSizePile(inp as PileInput);
-  throw new Error('El dimensionamiento automático está disponible para zapatas (una columna) y pilotes/cabezales. Para muros, ajuste la geometría y vuelva a analizar.');
+  throw new Error('El dimensionamiento automático está disponible para zapatas (una columna) y pilotes/cabezales. Para muros y taludes, ajuste la geometría y vuelva a analizar.');
 }
 
 // ---------------------------------------------------------------------------
@@ -279,6 +298,10 @@ export const VIEWS: Record<Kind, Record<string, string>> = {
     rebar_bottom: 'Armado inferior del cabezal', rebar_top: 'Armado superior del cabezal',
     stm_plan: 'Puntales y tirantes en planta', stm_x: 'Puntales y tirantes en elevación X', stm_y: 'Puntales y tirantes en elevación Y', stm_3d: 'Modelo de puntales y tirantes en 3D',
     profile: 'Perfil del suelo y pilote',
+  },
+  slope: {
+    section: 'Sección con la superficie crítica de cada caso de carga',
+    geometry: 'Sección del talud (estratos, nivel freático y sobrecargas)',
   },
 };
 
@@ -315,6 +338,11 @@ export function drawViews(kind: Kind, inp: AnyInput, res: AnyResults, view: stri
       }
     }
   }
+  if (kind === 'slope') {
+    const s = inp as SlopeInput, r = res as SlopeResults;
+    if (view === 'geometry') return one(slopeSectionSvg(s, r, { fmt, showSurfaces: false, showSlices: false, showCritical: false, title: `Sección del talud ${s.name}` }));
+    return r.cases.map((c, i) => ({ title: `${v} — ${c.case.name}`, svg: slopeSectionSvg(s, r, { fmt, caseIdx: i }) }));
+  }
   const p = inp as PileInput, r = res as PileResults;
   switch (view) {
     case 'plan': return one(pilePlanSvg(p, r, { fmt, combo: [...r.service].sort((a, b) => b.Rmax - a.Rmax)[0] ?? null, showDims: true }));
@@ -341,6 +369,7 @@ export function elementReport(kind: Kind, inp: AnyInput, units: UnitSystem, info
   const fmt = makeFmt(units);
   if (kind === 'footing') return reportForFooting(inp as FootingInput, fmt, info);
   if (kind === 'wall') return reportForWall(inp as WallInput, fmt, info);
+  if (kind === 'slope') return reportForSlope(inp as SlopeInput, fmt, info);
   return reportForPile(inp as PileInput, fmt, info);
 }
 
@@ -358,7 +387,7 @@ export async function writeOut(path: string, data: Uint8Array | string): Promise
 // ---------------------------------------------------------------------------
 // Archivos de proyecto (.terrastruct.json, los mismos que abre y guarda la aplicación)
 // ---------------------------------------------------------------------------
-const listKey = (k: Kind) => (k === 'footing' ? 'footings' : k === 'wall' ? 'walls' : 'piles') as 'footings' | 'walls' | 'piles';
+const listKey = (k: Kind) => (k === 'footing' ? 'footings' : k === 'wall' ? 'walls' : k === 'slope' ? 'slopes' : 'piles') as 'footings' | 'walls' | 'piles' | 'slopes';
 
 export async function loadProjectFile(path: string, createIfMissing = false): Promise<Project> {
   const abs = resolve(path);
@@ -381,6 +410,7 @@ export function projectElements(p: Project): { kind: Kind; id: string; name: str
     ...p.footings.map((x) => ({ kind: 'footing' as Kind, id: x.id, name: x.data.name, data: x.data as AnyInput })),
     ...p.piles.map((x) => ({ kind: 'pile' as Kind, id: x.id, name: x.data.name, data: x.data as AnyInput })),
     ...p.walls.map((x) => ({ kind: 'wall' as Kind, id: x.id, name: x.data.name, data: x.data as AnyInput })),
+    ...p.slopes.map((x) => ({ kind: 'slope' as Kind, id: x.id, name: x.data.name, data: x.data as AnyInput })),
   ];
 }
 

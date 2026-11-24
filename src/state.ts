@@ -4,6 +4,7 @@ import { findCapDesign, analyzePile } from './core/pile';
 import { PileInput, PileKind, defaultPileInput, defaultLayers, standardLayout } from './core/pileTypes';
 import { UnitSystem } from './core/units';
 import { footingPresetPoly, defaultPresetParams } from './core/shapes';
+import { SlopeInput, defaultSlope, defaultSlopeLayers } from './core/slope';
 
 export interface ProjectInfo {
   name: string;
@@ -29,6 +30,7 @@ export interface Project {
   footings: Item<FootingInput>[];
   walls: Item<WallInput>[];
   piles: Item<PileInput>[];
+  slopes: Item<SlopeInput>[];
   units: UnitSystem;
   theme: 'light' | 'dark';
 }
@@ -51,6 +53,7 @@ export function newProject(): Project {
     footings: [{ id: uid(), data: defaultFooting() }],
     walls: [{ id: uid(), data: defaultWall('cantilever') }],
     piles: [],
+    slopes: [],
     units: 'SI',
     theme: 'light',
   };
@@ -79,6 +82,7 @@ export function normalizeProject(raw: any): Project {
     ? raw.walls.map((it: any) => ({ id: it.id ?? uid(), data: normalizeWall(it.data) }))
     : base.walls;
   p.piles = Array.isArray(raw?.piles) ? raw.piles.map((it: any) => ({ id: it.id ?? uid(), data: normalizePile(it.data) })) : [];
+  p.slopes = Array.isArray(raw?.slopes) ? raw.slopes.map((it: any) => ({ id: it.id ?? uid(), data: normalizeSlope(it.data) })) : [];
   return p;
 }
 
@@ -91,6 +95,55 @@ export function normalizeFooting(raw: any): FootingInput {
   if (Array.isArray(raw?.vertices)) f.vertices = raw.vertices;
   if (Array.isArray(raw?.combos)) f.combos = raw.combos;
   return f;
+}
+
+export function normalizeSlope(raw: any): SlopeInput {
+  const base = defaultSlope();
+  const s = deepMerge(base, raw);
+  // los arreglos se toman tal cual; cada estrato y caso se completa con los valores por defecto
+  if (Array.isArray(raw?.layers)) s.layers = raw.layers.map((l: any, i: number) => deepMerge({ ...defaultSlopeLayers()[0], id: 'l' + (i + 1), bottom: [] }, l));
+  if (Array.isArray(raw?.cases)) s.cases = raw.cases.map((c: any, i: number) => deepMerge({ ...base.cases[0], id: 'c' + (i + 1) }, c));
+  return s;
+}
+
+export function exampleSlopes(): { title: string; desc: string; make: () => SlopeInput }[] {
+  return [
+    { title: 'Talud de corte en dos estratos', desc: 'Arcilla limosa sobre arena densa y roca, con nivel freático, sobrecarga y sismo.', make: () => defaultSlope() },
+    {
+      title: 'Terraplén sobre arcilla blanda',
+      desc: 'Terraplén granular 2:1 de 6 m sobre arcilla blanda no drenada (φ = 0).',
+      make: () => {
+        const s = defaultSlope();
+        s.name = 'Terraplén TR-1';
+        s.surface = [{ x: -20, y: 6 }, { x: 0, y: 6 }, { x: 12, y: 0 }, { x: 40, y: 0 }];
+        s.layers = [
+          { id: 'l1', name: 'Relleno granular', gamma: 19, gammaSat: 20, c: 0, phi: 34, bottom: [{ x: -20, y: 0 }, { x: 40, y: 0 }], bedrock: false },
+          { id: 'l2', name: 'Arcilla blanda (su)', gamma: 16, gammaSat: 16, c: 30, phi: 0, bottom: [{ x: -20, y: -8 }, { x: 40, y: -8 }], bedrock: false },
+          { id: 'l3', name: 'Grava densa', gamma: 21, gammaSat: 21, c: 0, phi: 40, bottom: [], bedrock: true },
+        ];
+        s.water = { on: false, pts: [{ x: -20, y: 0 }, { x: 40, y: 0 }] };
+        s.loads = [{ x1: -12, x2: -2, q: 12 }];
+        s.cases = [
+          { id: 'c1', name: 'Final de construcción', kh: 0, kv: 0, FSmin: 1.3, water: false },
+          { id: 'c2', name: 'Sísmico pseudoestático', kh: 0.12, kv: 0, FSmin: 1.0, water: false },
+        ];
+        return s;
+      },
+    },
+    {
+      title: 'Talud de arena con flujo',
+      desc: 'Talud 1.8:1 en arena limosa con nivel freático alto.',
+      make: () => {
+        const s = defaultSlope();
+        s.name = 'Talud TA-1';
+        s.surface = [{ x: -15, y: 8 }, { x: 0, y: 8 }, { x: 14.4, y: 0 }, { x: 35, y: 0 }];
+        s.layers = [{ id: 'l1', name: 'Arena limosa', gamma: 18.5, gammaSat: 20, c: 5, phi: 33, bottom: [], bedrock: false }];
+        s.water = { on: true, pts: [{ x: -15, y: 5 }, { x: 0, y: 4.5 }, { x: 14.4, y: 0 }, { x: 35, y: 0 }] };
+        s.loads = [];
+        return s;
+      },
+    },
+  ];
 }
 
 export function normalizePile(raw: any): PileInput {

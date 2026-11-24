@@ -11,6 +11,7 @@ import { initNodeRaster } from '../mcp/raster-node';
 import { defaultInfo } from '../src/state';
 import { FootingInput } from '../src/core/footing';
 import { WallInput } from '../src/core/wallTypes';
+import { SlopeInput, defaultSlope } from '../src/core/slope';
 
 const require = createRequire(import.meta.url);
 
@@ -21,7 +22,7 @@ beforeAll(async () => {
 describe('servidor MCP: entradas', () => {
   it('lista ejemplos de los tres tipos', () => {
     const ex = listExamples();
-    for (const k of ['footing', 'wall', 'pile'] as Kind[]) expect(ex.some((e) => e.kind === k)).toBe(true);
+    for (const k of ['footing', 'wall', 'pile', 'slope'] as Kind[]) expect(ex.some((e) => e.kind === k)).toBe(true);
   });
 
   it('busca ejemplos por índice y por título parcial', () => {
@@ -80,7 +81,7 @@ describe('servidor MCP: análisis, dibujos y memorias', () => {
   });
 
   it('dibuja todas las vistas', () => {
-    for (const kind of ['footing', 'wall', 'pile'] as Kind[]) {
+    for (const kind of ['footing', 'wall', 'pile', 'slope'] as Kind[]) {
       const inp = resolveInput({ kind });
       const res = analyze(kind, inp);
       for (const v of Object.keys(VIEWS[kind])) {
@@ -125,5 +126,18 @@ describe('servidor MCP: proyectos', () => {
     expect(pdf.length).toBeGreaterThan(10000);
     removeElement(q, undefined, 'Z-9');
     expect(projectElements(q)).toHaveLength(1);
+  }, 60000);
+});
+
+describe('servidor MCP: taludes', () => {
+  it('entrada parcial, análisis, resumen y memoria PDF', async () => {
+    const inp = resolveInput({ kind: 'slope', example: 1, input: { search: { method: 'spencer' } } }) as SlopeInput;
+    expect(inp.search.method).toBe('spencer');
+    expect(inp.search.nSlices).toBe(defaultSlope().search.nSlices);
+    const s = summarize('slope', inp, analyze('slope', inp));
+    expect(Object.keys(s.key).some((k) => k.startsWith('FS '))).toBe(true);
+    expect(summaryText(s)).toContain('Estabilidad de talud');
+    const pdf = await renderDoc(elementReport('slope', inp, 'SI', defaultInfo()), 'pdf');
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
   }, 60000);
 });

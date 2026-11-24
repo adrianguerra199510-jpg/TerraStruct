@@ -23032,7 +23032,7 @@ var canPool = (t) => t === "cantilever" || t === "masonryReinforced";
 var isMasonry = (t) => t === "gravityMasonry" || isMasonryStem(t);
 // src/core/earth.ts
 var rad = (d) => d * Math.PI / 180;
-var GAMMA_W = 9.81;
+var GAMMA_W$1 = 9.81;
 /** Ka de Rankine para talud β (grados); presión paralela al talud. */
 function kaRankine(phiDeg, betaDeg = 0) {
 	const phi = rad(phiDeg);
@@ -23082,7 +23082,7 @@ function simpson$1(f, a, b, n = 200) {
 	return s * h / 3;
 }
 /** Tensión vertical efectiva debida al peso del suelo a la profundidad z. */
-function sigmaV(z, gamma, gammaSat, zw, gammaW = GAMMA_W) {
+function sigmaV(z, gamma, gammaSat, zw, gammaW = GAMMA_W$1) {
 	if (z <= zw) return gamma * z;
 	return gamma * Math.max(zw, 0) + (gammaSat - gammaW) * (z - Math.max(zw, 0));
 }
@@ -23108,7 +23108,7 @@ function faceThrust(inp) {
 		Ph: surFn * Math.cos(theta),
 		Pv: surFn * Math.sin(theta)
 	};
-	const u = (z) => isFinite(zw) && z > zw ? GAMMA_W * (z - zw) : 0;
+	const u = (z) => isFinite(zw) && z > zw ? GAMMA_W$1 * (z - zw) : 0;
 	const Iu = simpson$1(u, 0, Hv);
 	const Iuz = simpson$1((z) => u(z) * z, 0, Hv);
 	const wPh = Iu;
@@ -23675,7 +23675,7 @@ function stemLateral(g, withBrace = true) {
 	return {
 		soil: (z) => kaH * sigmaV(z, inp.fill.gamma, inp.fill.gammaSat, zw),
 		sur: () => kaH * kappa * inp.fill.q,
-		water: (z) => isFinite(zw) && z > zw ? GAMMA_W * (z - zw) : 0,
+		water: (z) => isFinite(zw) && z > zw ? GAMMA_W$1 * (z - zw) : 0,
 		seis: (z) => dPh > 0 ? Math.max(0, 2 * dPh / H * (1 - z / H)) : 0,
 		Ka,
 		Kae: em.Kae,
@@ -23698,9 +23698,9 @@ function sectionLoad(g, lat, y) {
 	const inertia = comp((z) => kh * gammaStem * g.stemT(H - z));
 	const hwi = g.inp.pool.on ? Math.min(Math.max(g.inp.poolDepth, 0), H) : 0;
 	const dw = Math.max(hwi - y, 0);
-	const poolV = .5 * GAMMA_W * dw * dw;
-	const poolM = GAMMA_W * dw * dw * dw / 6;
-	const cW = hwi > 0 ? 7 / 8 * kh * GAMMA_W * Math.sqrt(hwi) : 0;
+	const poolV = .5 * GAMMA_W$1 * dw * dw;
+	const poolM = GAMMA_W$1 * dw * dw * dw / 6;
+	const cW = hwi > 0 ? 7 / 8 * kh * GAMMA_W$1 * Math.sqrt(hwi) : 0;
 	const dynV = cW * (2 / 3) * Math.pow(dw, 1.5);
 	const dynM = cW * (4 / 15) * Math.pow(dw, 2.5);
 	if (lat.brace) {
@@ -23882,7 +23882,7 @@ function downward(g, res, x, region) {
 	const tb = baseThickness(g, x);
 	let w = inp.mat.gammaC * tb * dead;
 	if (region === "toe") {
-		if (inp.pool.on && inp.poolDepth > 0) w += GAMMA_W * Math.min(inp.poolDepth, inp.H) * Math.min(fac.dead, 1);
+		if (inp.pool.on && inp.poolDepth > 0) w += GAMMA_W$1 * Math.min(inp.poolDepth, inp.H) * Math.min(fac.dead, 1);
 		if (inp.includeToeSoil && !inp.pool.on) w += inp.found.gamma * Math.max(Math.max(inp.Df, g.hb) - tb, 0) * dead;
 	} else {
 		w += soilColumn(g, x) * dead;
@@ -25489,9 +25489,9 @@ function evalCase(g, label, fac, seismic, opts) {
 		addV("Suelo sobre el pie", toeW * dead, ts.x);
 	}
 	if (hwi > 1e-6) {
-		if (g.xFb > 1e-6) addV("Agua de la piscina sobre el pie", GAMMA_W * hwi * g.xFb * Math.min(fac.dead, 1), g.xFb / 2);
-		if (!poolClosed(inp)) addH("Empuje del agua de la piscina (cara frontal)", -.5 * GAMMA_W * hwi * hwi * Math.min(fac.water, 1), g.hb + hwi / 3);
-		if (seismic && kh > 0 && !poolClosed(inp)) addH("Presión hidrodinámica del agua de la piscina (Westergaard)", -.5833333333333334 * kh * GAMMA_W * hwi * hwi * fac.eq, g.hb + .4 * hwi);
+		if (g.xFb > 1e-6) addV("Agua de la piscina sobre el pie", GAMMA_W$1 * hwi * g.xFb * Math.min(fac.dead, 1), g.xFb / 2);
+		if (!poolClosed(inp)) addH("Empuje del agua de la piscina (cara frontal)", -.5 * GAMMA_W$1 * hwi * hwi * Math.min(fac.water, 1), g.hb + hwi / 3);
+		if (seismic && kh > 0 && !poolClosed(inp)) addH("Presión hidrodinámica del agua de la piscina (Westergaard)", -.5833333333333334 * kh * GAMMA_W$1 * hwi * hwi * fac.eq, g.hb + .4 * hwi);
 	}
 	if (opts.surchargeV && inp.fill.q > 0 && fac.liveV > 0) {
 		const x0 = em.mode === "virtual" ? g.xBt : g.xBb;
@@ -25528,10 +25528,10 @@ function evalCase(g, label, fac, seismic, opts) {
 	let uplift = 0;
 	if (inp.hw > 0) {
 		if (poolOn) {
-			uplift = GAMMA_W * inp.hw * g.B * fac.water;
+			uplift = GAMMA_W$1 * inp.hw * g.B * fac.water;
 			addV("Subpresión del agua (uniforme bajo el fondo)", -uplift, g.B / 2);
 		} else {
-			uplift = .5 * GAMMA_W * inp.hw * g.B * fac.water;
+			uplift = .5 * GAMMA_W$1 * inp.hw * g.B * fac.water;
 			addV("Subpresión del agua", -uplift, 2 * g.B / 3);
 		}
 	}
@@ -25608,7 +25608,7 @@ function evalCase(g, label, fac, seismic, opts) {
 		const x0 = g.B - contactLen;
 		return x >= x0 ? qHeel * ((x - x0) / contactLen) : 0;
 	};
-	const uAt = (x) => inp.hw > 0 ? poolOn ? GAMMA_W * inp.hw * fac.water : GAMMA_W * inp.hw * x * fac.water / g.B : 0;
+	const uAt = (x) => inp.hw > 0 ? poolOn ? GAMMA_W$1 * inp.hw * fac.water : GAMMA_W$1 * inp.hw * x * fac.water / g.B : 0;
 	const bearing = inp.found.bearingMode === "calc" && SumV > 0 ? bearingCapacity(g, SumV, SumH, e) : null;
 	const qaBase = bearing ? bearing.qa : inp.found.qa;
 	const qaAllow = seismic ? qaBase * inp.factors.qaIncE : qaBase;
@@ -25823,8 +25823,8 @@ function analyzeWallCore(input) {
 	if (inp.pool.on && inp.poolDepth > 0 && poolClosed(inp) && inp.mat.mesh) {
 		const mesh = inp.mat.mesh;
 		const hw = inp.poolDepth;
-		const P = .5 * GAMMA_W * hw * hw;
-		const Pdyn = inp.seismic.on ? 7 / 12 * inp.seismic.kh * GAMMA_W * hw * hw : 0;
+		const P = .5 * GAMMA_W$1 * hw * hw;
+		const Pdyn = inp.seismic.on ? 7 / 12 * inp.seismic.kh * GAMMA_W$1 * hw * hw : 0;
 		const Tu = Math.max(inp.factors.lateral * P, inp.factors.lateral * P + inp.factors.eq * Pdyn);
 		const Areq = Tu / (.9 * inp.mat.fy * 1e3) * 1e4;
 		const bot = findBar(mesh.botBar);
@@ -29820,6 +29820,1456 @@ function autoSizePile(inp0, minN = 1, maxN = 20) {
 		note: fin.ok ? `Cumple con ${fin.n} pilotes.` : `No cumple: ${fin.checks.filter((c) => !c.ok && !c.advisory).map((c) => c.name).join(", ")}`
 	};
 }
+// src/core/slope.ts
+var SLOPE_METHODS = [
+	{
+		id: "bishop",
+		label: "Bishop simplificado (equilibrio de momentos)",
+		short: "Bishop simplificado"
+	},
+	{
+		id: "spencer",
+		label: "Spencer (equilibrio de fuerzas y momentos)",
+		short: "Spencer"
+	},
+	{
+		id: "janbu",
+		label: "Janbu simplificado corregido (equilibrio de fuerzas)",
+		short: "Janbu simplificado"
+	},
+	{
+		id: "fellenius",
+		label: "Fellenius / ordinario (equilibrio de momentos)",
+		short: "Fellenius"
+	}
+];
+var GAMMA_W = 9.81;
+function defaultSlopeLayers() {
+	return [
+		{
+			id: "l1",
+			name: "Arcilla limosa",
+			gamma: 18,
+			gammaSat: 19,
+			c: 15,
+			phi: 24,
+			bottom: [{
+				x: -10,
+				y: 2
+			}, {
+				x: 45,
+				y: 2
+			}],
+			bedrock: false
+		},
+		{
+			id: "l2",
+			name: "Arena densa",
+			gamma: 19,
+			gammaSat: 20,
+			c: 0,
+			phi: 34,
+			bottom: [{
+				x: -10,
+				y: -6
+			}, {
+				x: 45,
+				y: -6
+			}],
+			bedrock: false
+		},
+		{
+			id: "l3",
+			name: "Roca",
+			gamma: 22,
+			gammaSat: 22,
+			c: 200,
+			phi: 40,
+			bottom: [],
+			bedrock: true
+		}
+	];
+}
+function defaultSlopeCases() {
+	return [{
+		id: "c1",
+		name: "Estático",
+		kh: 0,
+		kv: 0,
+		FSmin: 1.5,
+		water: true
+	}, {
+		id: "c2",
+		name: "Sísmico pseudoestático",
+		kh: .15,
+		kv: 0,
+		FSmin: 1.1,
+		water: true
+	}];
+}
+function defaultSlope() {
+	return {
+		name: "Talud T-1",
+		surface: [
+			{
+				x: -10,
+				y: 10
+			},
+			{
+				x: 5,
+				y: 10
+			},
+			{
+				x: 25,
+				y: 0
+			},
+			{
+				x: 45,
+				y: 0
+			}
+		],
+		layers: defaultSlopeLayers(),
+		water: {
+			on: true,
+			pts: [
+				{
+					x: -10,
+					y: 5
+				},
+				{
+					x: 5,
+					y: 4.5
+				},
+				{
+					x: 25,
+					y: -.5
+				},
+				{
+					x: 45,
+					y: -.5
+				}
+			]
+		},
+		loads: [{
+			x1: -6,
+			x2: 2,
+			q: 15
+		}],
+		cases: defaultSlopeCases(),
+		search: {
+			method: "bishop",
+			nEntry: 22,
+			nExit: 22,
+			nRadius: 9,
+			nSlices: 36,
+			minDepth: .5,
+			auto: true,
+			entry: {
+				x1: -10,
+				x2: 12
+			},
+			exit: {
+				x1: 12,
+				x2: 45
+			},
+			refine: true
+		},
+		manual: {
+			on: false,
+			xc: 12,
+			yc: 22,
+			R: 20
+		}
+	};
+}
+/** Ordenada de una polilínea en x (prolongada horizontalmente fuera de sus extremos). */
+function polyY(p, x) {
+	if (!p.length) return -Infinity;
+	if (x <= p[0].x) return p[0].y;
+	for (let i = 1; i < p.length; i++) {
+		const a = p[i - 1], b = p[i];
+		if (x <= b.x) return b.x - a.x < 1e-12 ? Math.min(a.y, b.y) : a.y + (x - a.x) * (b.y - a.y) / (b.x - a.x);
+	}
+	return p[p.length - 1].y;
+}
+var sortX = (p) => [...p].sort((a, b) => a.x - b.x);
+var mirrorPts = (p) => p.map((q) => ({
+	x: -q.x,
+	y: q.y
+})).reverse();
+function buildModel(inp, useWater) {
+	const s = sortX(inp.surface);
+	const mirrored = s.length >= 2 && s[0].y < s[s.length - 1].y - 1e-9;
+	const m = (p) => mirrored ? mirrorPts(sortX(p)) : sortX(p);
+	const surface = m(s);
+	return {
+		surface,
+		layers: inp.layers.map((l) => ({
+			...l,
+			bottom: m(l.bottom)
+		})),
+		water: useWater && inp.water.on && inp.water.pts.length >= 1 ? m(inp.water.pts) : null,
+		loads: inp.loads.map((l) => mirrored ? {
+			x1: -Math.max(l.x1, l.x2),
+			x2: -Math.min(l.x1, l.x2),
+			q: l.q
+		} : {
+			x1: Math.min(l.x1, l.x2),
+			x2: Math.max(l.x1, l.x2),
+			q: l.q
+		}),
+		x0: surface[0].x,
+		x1: surface[surface.length - 1].x,
+		mirrored
+	};
+}
+/** Cota inferior del estrato k en x (el último estrato no tiene fondo). */
+function layerBottom(md, k, x) {
+	if (k >= md.layers.length - 1) return -Infinity;
+	const b = md.layers[k].bottom;
+	return b.length ? polyY(b, x) : -Infinity;
+}
+/** Índice del estrato en el punto (x, y). */
+function layerAt(md, x, y) {
+	for (let k = 0; k < md.layers.length; k++) if (y >= layerBottom(md, k, x) - 1e-9) return k;
+	return md.layers.length - 1;
+}
+/** Cota del techo del primer estrato impenetrable en x (o −∞). */
+function bedrockTop(md, x) {
+	const k = md.layers.findIndex((l) => l.bedrock);
+	if (k < 0) return -Infinity;
+	if (k === 0) return polyY(md.surface, x);
+	return Math.min(polyY(md.surface, x), layerBottom(md, k - 1, x));
+}
+function makeSlices(md, c, xa, xb, n) {
+	const out = [];
+	const b = (xb - xa) / n;
+	for (let i = 0; i < n; i++) {
+		const x = xa + (i + .5) * b;
+		const dx = x - c.xc;
+		const disc = c.R * c.R - dx * dx;
+		if (disc <= 0) continue;
+		const yb = c.yc - Math.sqrt(disc);
+		const ys = polyY(md.surface, x);
+		if (ys - yb <= 1e-6) continue;
+		const sinA = (c.xc - x) / c.R;
+		const alpha = Math.asin(Math.max(-1, Math.min(1, sinA)));
+		const yw = md.water ? polyY(md.water, x) : -Infinity;
+		let W = 0, Wy = 0;
+		let top = ys;
+		for (let k = 0; k < md.layers.length && top > yb; k++) {
+			const bot = Math.max(Math.min(layerBottom(md, k, x), top), yb);
+			if (bot >= top) continue;
+			const L = md.layers[k];
+			const segs = [];
+			if (yw <= bot) segs.push([
+				bot,
+				top,
+				L.gamma
+			]);
+			else if (yw >= top) segs.push([
+				bot,
+				top,
+				L.gammaSat
+			]);
+			else segs.push([
+				bot,
+				yw,
+				L.gammaSat
+			], [
+				yw,
+				top,
+				L.gamma
+			]);
+			for (const [y0, y1, g] of segs) {
+				const w = g * (y1 - y0) * b;
+				W += w;
+				Wy += w * (y0 + y1) / 2;
+			}
+			top = bot;
+		}
+		let Q = 0;
+		for (const ld of md.loads) {
+			const ov = Math.max(0, Math.min(x + b / 2, ld.x2) - Math.max(x - b / 2, ld.x1));
+			Q += ld.q * ov;
+		}
+		if (yw > ys) Q += GAMMA_W * (yw - ys) * b;
+		const u = Math.max(0, GAMMA_W * (yw - yb));
+		const k = layerAt(md, x, yb + 1e-6);
+		const L = md.layers[k];
+		out.push({
+			x,
+			b,
+			ys,
+			yb,
+			alpha,
+			l: b / Math.cos(alpha),
+			W,
+			Q,
+			yg: W > 0 ? Wy / W : (ys + yb) / 2,
+			u,
+			c: L.c,
+			phi: L.phi * Math.PI / 180,
+			layer: k
+		});
+	}
+	return out;
+}
+var wv = (s, ld) => s.W * (1 - ld.kv) + s.Q;
+/** Fellenius (ordinario): N′ = Wv·cosα − kh·W·senα − u·l (≥ 0). */
+function fsFellenius(sl, c, ld) {
+	let num = 0, den = 0;
+	for (const s of sl) {
+		const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha);
+		const N = Math.max(wv(s, ld) * ca - ld.kh * s.W * sa - s.u * s.l, 0);
+		num += s.c * s.l + N * Math.tan(s.phi);
+		den += wv(s, ld) * sa + ld.kh * s.W * (c.yc - s.yg) / c.R;
+	}
+	return den > 1e-9 ? num / den : Infinity;
+}
+/** mα = cosα + senα·tanφ/F */
+var mAlpha = (s, F) => Math.cos(s.alpha) + Math.sin(s.alpha) * Math.tan(s.phi) / F;
+/** Bishop simplificado (iterativo). */
+function fsBishop(sl, c, ld) {
+	let den = 0;
+	for (const s of sl) den += wv(s, ld) * Math.sin(s.alpha) + ld.kh * s.W * (c.yc - s.yg) / c.R;
+	if (den <= 1e-9) return Infinity;
+	let F = Math.max(fsFellenius(sl, c, ld), .3);
+	if (!isFinite(F)) F = 1.5;
+	for (let it = 0; it < 100; it++) {
+		let num = 0;
+		for (const s of sl) {
+			const m = mAlpha(s, F);
+			if (m <= .02) return NaN;
+			num += (s.c * s.b + Math.max(wv(s, ld) - s.u * s.b, 0) * Math.tan(s.phi)) / m;
+		}
+		const Fn = num / den;
+		if (Math.abs(Fn - F) < 1e-5) return Fn;
+		F = Fn;
+	}
+	return F;
+}
+/** Janbu simplificado sin corregir (equilibrio de fuerzas horizontales). */
+function fsJanbu0(sl, ld) {
+	let den = 0;
+	for (const s of sl) den += wv(s, ld) * Math.tan(s.alpha) + ld.kh * s.W;
+	if (den <= 1e-9) return Infinity;
+	let F = 1.5;
+	for (let it = 0; it < 100; it++) {
+		let num = 0;
+		for (const s of sl) {
+			const m = mAlpha(s, F);
+			if (m <= .02) return NaN;
+			num += (s.c * s.b + Math.max(wv(s, ld) - s.u * s.b, 0) * Math.tan(s.phi)) / (Math.cos(s.alpha) * m);
+		}
+		const Fn = num / den;
+		if (Math.abs(Fn - F) < 1e-5) return Fn;
+		F = Fn;
+	}
+	return F;
+}
+/** Factor de corrección de Janbu f0 = 1 + b1·[d/L − 1.4·(d/L)²]. */
+function janbuF0(sl, c, xa, xb, md) {
+	const anyC = sl.some((s) => s.c > 1e-9), anyPhi = sl.some((s) => s.phi > 1e-9);
+	const b1 = anyC && anyPhi ? .5 : anyC ? .69 : .31;
+	const ya = md?.ya ?? 0, yb2 = md?.yb ?? 0;
+	const L = Math.hypot(xb - xa, yb2 - ya);
+	let d = 0;
+	for (const s of sl) {
+		const yChord = ya + (s.x - xa) * (yb2 - ya) / Math.max(xb - xa, 1e-9);
+		d = Math.max(d, (yChord - s.yb) * (xb - xa) / Math.max(L, 1e-9));
+	}
+	const dL = L > 0 ? d / L : 0;
+	return {
+		f0: 1 + b1 * (dL - 1.4 * dL * dL),
+		b1,
+		dL
+	};
+}
+/**
+* Spencer: resultante entre dovelas Q con inclinación θ constante que pasa por el centro de la base.
+* Q = [c·l + (Wv·cosα − H·senα − u·l)·tanφ − F·(Wv·senα + H·cosα)] / [F·cos(α+θ) + tanφ·sen(α+θ)],  H = kh·W.
+* Fuerzas: ΣQ = 0.  Momentos respecto del centro: R·ΣQ·cos(α+θ) + ΣH·(yg − yb) = 0.
+*/
+function spencer(sl, c, ld) {
+	const Qi = (s, F, th) => {
+		const ca = Math.cos(s.alpha), sa = Math.sin(s.alpha), tp = Math.tan(s.phi), H = ld.kh * s.W, W = wv(s, ld);
+		const den = F * Math.cos(s.alpha + th) + tp * Math.sin(s.alpha + th);
+		return {
+			q: (s.c * s.l + (W * ca - H * sa - s.u * s.l) * tp - F * (W * sa + H * ca)) / den,
+			den
+		};
+	};
+	const solve = (g) => {
+		let prevF = 0, prevG = null;
+		for (let k = 0; k <= 80; k++) {
+			const F = .15 * Math.pow(200, k / 80);
+			const v = g(F);
+			if (v !== null && prevG !== null && prevG * v <= 0) {
+				let lo = prevF, hi = F, glo = prevG;
+				for (let it = 0; it < 60; it++) {
+					const mid = .5 * (lo + hi);
+					const gm = g(mid);
+					if (gm === null) return null;
+					if (glo * gm <= 0) hi = mid;
+					else {
+						lo = mid;
+						glo = gm;
+					}
+					if (hi - lo < 1e-6) break;
+				}
+				return .5 * (lo + hi);
+			}
+			prevF = F;
+			prevG = v;
+		}
+		return null;
+	};
+	const Hm = sl.reduce((a, s) => a + ld.kh * s.W * (s.yg - s.yb), 0);
+	const Ff = (th) => solve((F) => {
+		let sum = 0;
+		for (const s of sl) {
+			const r = Qi(s, F, th);
+			if (r.den <= .02 * F) return null;
+			sum += r.q;
+		}
+		return sum;
+	});
+	const Fm = (th) => solve((F) => {
+		let sum = 0;
+		for (const s of sl) {
+			const r = Qi(s, F, th);
+			if (r.den <= .02 * F) return null;
+			sum += r.q * Math.cos(s.alpha + th);
+		}
+		return c.R * sum + Hm;
+	});
+	const diff = (th) => {
+		const a = Ff(th), b = Fm(th);
+		return a === null || b === null ? null : {
+			d: a - b,
+			F: b
+		};
+	};
+	const deg = Math.PI / 180;
+	const ths = [0];
+	for (let k = 1; k <= 24; k++) ths.push(k * 2.5 * deg, -k * 2.5 * deg);
+	const d0 = diff(0);
+	if (!d0) return null;
+	if (Math.abs(d0.d) < 1e-5) return {
+		F: d0.F,
+		theta: 0
+	};
+	for (let k = 1; k <= 24; k++) for (const sgn of [1, -1]) {
+		const a = sgn * (k - 1) * 2.5 * deg, b = sgn * k * 2.5 * deg;
+		const da = diff(a), db = diff(b);
+		if (!da || !db || da.d * db.d > 0) continue;
+		let lo = a, hi = b, dlo = da.d;
+		let F = db.F;
+		for (let it = 0; it < 50; it++) {
+			const mid = .5 * (lo + hi);
+			const dm = diff(mid);
+			if (!dm) break;
+			F = dm.F;
+			if (dlo * dm.d <= 0) hi = mid;
+			else {
+				lo = mid;
+				dlo = dm.d;
+			}
+			if (Math.abs(hi - lo) < 1e-6) break;
+		}
+		return {
+			F,
+			theta: .5 * (lo + hi)
+		};
+	}
+	return null;
+}
+/** Círculo que pasa por la entrada A y la salida B con semiángulo central ψ (centro sobre la cuerda). */
+function circleOf(md, p) {
+	const ya = polyY(md.surface, p.xa), yb = polyY(md.surface, p.xb);
+	const dx = p.xb - p.xa, dy = yb - ya;
+	const Lc = Math.hypot(dx, dy);
+	if (Lc < 1e-6) return null;
+	const R = Lc / 2 / Math.sin(p.psi);
+	const h = Math.sqrt(Math.max(R * R - (Lc / 2) ** 2, 0));
+	let nx = -dy / Lc, ny = dx / Lc;
+	if (ny < 0) {
+		nx = -nx;
+		ny = -ny;
+	}
+	const c = {
+		xc: (p.xa + p.xb) / 2 + nx * h,
+		yc: (ya + yb) / 2 + ny * h,
+		R
+	};
+	if (c.yc < Math.max(ya, yb) - 1e-6) return null;
+	return c;
+}
+function circleEnds(md, c) {
+	const N = 400;
+	const lo = Math.max(md.x0, c.xc - c.R), hi = Math.min(md.x1, c.xc + c.R);
+	if (hi <= lo) return null;
+	let xa = null, xb = null;
+	const f = (x) => polyY(md.surface, x) - (c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0)));
+	let prev = f(lo), px = lo;
+	if (prev > 0) return null;
+	for (let i = 1; i <= N; i++) {
+		const x = lo + (hi - lo) * i / N;
+		const v = f(x);
+		if (prev <= 0 && v > 0 && xa === null) {
+			let a = px, b = x;
+			for (let k = 0; k < 40; k++) {
+				const m = (a + b) / 2;
+				if (f(m) > 0) b = m;
+				else a = m;
+			}
+			xa = (a + b) / 2;
+		} else if (prev > 0 && v <= 0 && xa !== null) {
+			let a = px, b = x;
+			for (let k = 0; k < 40; k++) {
+				const m = (a + b) / 2;
+				if (f(m) > 0) a = m;
+				else b = m;
+			}
+			xb = (a + b) / 2;
+			break;
+		}
+		prev = v;
+		px = x;
+	}
+	if (xa === null || xb === null) return null;
+	return {
+		xa,
+		xb
+	};
+}
+function fsOf(method, sl, c, ld, md, xa, xb) {
+	if (method === "fellenius") return fsFellenius(sl, c, ld);
+	if (method === "bishop") return fsBishop(sl, c, ld);
+	if (method === "janbu") return fsJanbu0(sl, ld) * janbuF0(sl, c, xa, xb, {
+		ya: polyY(md.surface, xa),
+		yb: polyY(md.surface, xb)
+	}).f0;
+	const s = spencer(sl, c, ld);
+	return s ? s.F : NaN;
+}
+function allFs(sl, c, ld, md, xa, xb) {
+	const j0 = fsJanbu0(sl, ld);
+	const f0 = janbuF0(sl, c, xa, xb, {
+		ya: polyY(md.surface, xa),
+		yb: polyY(md.surface, xb)
+	}).f0;
+	const sp = spencer(sl, c, ld);
+	return {
+		fellenius: fsFellenius(sl, c, ld),
+		bishop: fsBishop(sl, c, ld),
+		janbu0: j0,
+		janbu: j0 * f0,
+		f0,
+		spencer: sp?.F ?? null,
+		theta: sp?.theta ?? null
+	};
+}
+var toUser = (md, c) => md.mirrored ? {
+	xc: -c.xc,
+	yc: c.yc,
+	R: c.R
+} : c;
+var xUser = (md, x) => md.mirrored ? -x : x;
+function finalize(md, t, ld) {
+	const fs = allFs(t.slices, t.circle, ld, md, t.xa, t.xb);
+	const slices = (md.mirrored ? [...t.slices].reverse() : t.slices).map((s) => ({
+		...s,
+		x: xUser(md, s.x)
+	}));
+	return {
+		circle: toUser(md, t.circle),
+		xEntry: xUser(md, t.xa),
+		xExit: xUser(md, t.xb),
+		F: t.F,
+		fs,
+		slices,
+		Wtot: t.slices.reduce((a, s) => a + s.W, 0),
+		maxDepth: Math.max(...t.slices.map((s) => s.ys - s.yb), 0)
+	};
+}
+/** Evalúa una superficie (círculo en coordenadas del modelo). */
+function evalCircle(md, c, xa, xb, ld, method, nSlices, minDepth) {
+	const sl = makeSlices(md, c, xa, xb, nSlices);
+	if (sl.length < 3) return null;
+	let depth = 0;
+	for (const s of sl) {
+		depth = Math.max(depth, s.ys - s.yb);
+		if (s.yb < bedrockTop(md, s.x) - 1e-6) return null;
+	}
+	if (depth < minDepth) return null;
+	const F = fsOf(method, sl, c, ld, md, xa, xb);
+	if (!isFinite(F) || F <= 0) return null;
+	return {
+		slices: sl,
+		F
+	};
+}
+function caseAnalysis(inp, cs) {
+	const md = buildModel(inp, cs.water);
+	const ld = {
+		kh: cs.kh,
+		kv: cs.kv
+	};
+	const S = inp.search;
+	const nS = Math.max(8, Math.round(S.nSlices));
+	const span = md.x1 - md.x0;
+	const minW = Math.max(.5, .02 * span);
+	const rng = (r) => {
+		if (S.auto) return [md.x0, md.x1];
+		const a = md.mirrored ? [-r.x2, -r.x1] : [r.x1, r.x2];
+		return [Math.max(md.x0, Math.min(a[0], a[1])), Math.min(md.x1, Math.max(a[0], a[1]))];
+	};
+	const [ea, eb] = rng(S.entry);
+	const [xa0, xb0] = rng(S.exit);
+	const nE = Math.max(3, Math.round(S.nEntry)), nX = Math.max(3, Math.round(S.nExit)), nR = Math.max(2, Math.round(S.nRadius));
+	const psiLo = 6 * Math.PI / 180, psiHi = 86 * Math.PI / 180;
+	const trials = [];
+	let nTrials = 0;
+	const tryP = (p) => {
+		nTrials++;
+		if (p.xb - p.xa < minW || p.psi < psiLo * .5 || p.psi > psiHi) return null;
+		if (p.xa < md.x0 - 1e-9 || p.xb > md.x1 + 1e-9) return null;
+		const c = circleOf(md, p);
+		if (!c) return null;
+		const ends = circleEnds(md, c);
+		if (!ends || Math.abs(ends.xa - p.xa) > .02 * span + .05 || Math.abs(ends.xb - p.xb) > .02 * span + .05) return null;
+		const ev = evalCircle(md, c, p.xa, p.xb, ld, S.method, nS, S.minDepth);
+		return ev ? {
+			...p,
+			circle: c,
+			slices: ev.slices,
+			F: ev.F
+		} : null;
+	};
+	for (let i = 0; i < nE; i++) {
+		const xa = ea + (eb - ea) * i / (nE - 1);
+		for (let j = 0; j < nX; j++) {
+			const xb = xa0 + (xb0 - xa0) * j / (nX - 1);
+			if (xb - xa < minW) continue;
+			for (let k = 0; k < nR; k++) {
+				const t = tryP({
+					xa,
+					xb,
+					psi: psiLo + (psiHi - psiLo) * k / (nR - 1)
+				});
+				if (t) trials.push(t);
+			}
+		}
+	}
+	const nValid = trials.length;
+	trials.sort((a, b) => a.F - b.F);
+	if (S.refine && trials.length) {
+		const seeds = [];
+		for (const t of trials) {
+			if (seeds.length >= 4) break;
+			if (seeds.every((s) => Math.abs(s.xa - t.xa) + Math.abs(s.xb - t.xb) > .05 * span)) seeds.push(t);
+		}
+		for (const s0 of seeds) {
+			let best = s0;
+			let st = {
+				xa: Math.max((eb - ea) / (nE - 1), .1),
+				xb: Math.max((xb0 - xa0) / (nX - 1), .1),
+				psi: (psiHi - psiLo) / (nR - 1)
+			};
+			for (let it = 0; it < 14; it++) {
+				let improved = false;
+				for (const [k, d] of [
+					["xa", 1],
+					["xa", -1],
+					["xb", 1],
+					["xb", -1],
+					["psi", 1],
+					["psi", -1]
+				]) {
+					const p = {
+						xa: best.xa,
+						xb: best.xb,
+						psi: best.psi
+					};
+					p[k] += d * st[k];
+					if (!S.auto && (p.xa < ea - 1e-9 || p.xa > eb + 1e-9 || p.xb < xa0 - 1e-9 || p.xb > xb0 + 1e-9)) continue;
+					const t = tryP(p);
+					if (t && t.F < best.F - 1e-6) {
+						best = t;
+						improved = true;
+					}
+				}
+				if (!improved) st = {
+					xa: st.xa / 2,
+					xb: st.xb / 2,
+					psi: st.psi / 2
+				};
+				if (st.xa < .01 && st.xb < .01 && st.psi < .002) break;
+			}
+			trials.push(best);
+		}
+		trials.sort((a, b) => a.F - b.F);
+	}
+	const crit = trials[0] ?? null;
+	const critical = crit ? finalize(md, crit, ld) : null;
+	let manual = null;
+	if (inp.manual.on && inp.manual.R > 0) {
+		const c = md.mirrored ? {
+			xc: -inp.manual.xc,
+			yc: inp.manual.yc,
+			R: inp.manual.R
+		} : {
+			xc: inp.manual.xc,
+			yc: inp.manual.yc,
+			R: inp.manual.R
+		};
+		const ends = circleEnds(md, c);
+		if (ends) {
+			const ev = evalCircle(md, c, ends.xa, ends.xb, ld, S.method, nS, 0);
+			if (ev) manual = finalize(md, {
+				circle: c,
+				slices: ev.slices,
+				F: ev.F,
+				xa: ends.xa,
+				xb: ends.xb
+			}, ld);
+		}
+	}
+	const surfaces = [];
+	for (const t of trials) {
+		if (surfaces.length >= 40) break;
+		const cu = toUser(md, t.circle);
+		if (surfaces.some((s) => Math.abs(s.circle.xc - cu.xc) + Math.abs(s.circle.yc - cu.yc) + Math.abs(s.circle.R - cu.R) < .02 * span)) continue;
+		surfaces.push({
+			circle: cu,
+			F: t.F,
+			xa: xUser(md, t.xa),
+			xb: xUser(md, t.xb)
+		});
+	}
+	const Fgov = Math.min(critical?.F ?? Infinity, manual?.F ?? Infinity);
+	const ratio = isFinite(Fgov) ? cs.FSmin / Fgov : 0;
+	return {
+		case: cs,
+		critical,
+		manual,
+		surfaces,
+		nTrials,
+		nValid,
+		ok: isFinite(Fgov) ? Fgov >= cs.FSmin - 1e-9 : true,
+		ratio
+	};
+}
+function analyzeSlope(inp) {
+	const warnings = [];
+	const checks = [];
+	if (inp.surface.length < 2) throw new Error("La superficie del terreno necesita al menos dos puntos.");
+	if (!inp.layers.length) throw new Error("Defina al menos un estrato.");
+	const cases = inp.cases.map((cs) => caseAnalysis(inp, cs));
+	const label = SLOPE_METHODS.find((m) => m.id === inp.search.method)?.short ?? inp.search.method;
+	for (const r of cases) {
+		const c = r.critical;
+		if (!c) {
+			warnings.push(`${r.case.name}: no se encontró ninguna superficie de falla válida; revise los límites de búsqueda, la profundidad mínima o la geometría.`);
+			continue;
+		}
+		const sp = c.fs.spencer;
+		checks.push({
+			name: `Talud · ${r.case.name}`,
+			ratio: r.ratio,
+			ok: r.ok,
+			detail: `FS = ${c.F.toFixed(3)} (${label}) ${r.ok ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}${r.case.kh || r.case.kv ? ` · kh = ${r.case.kh}, kv = ${r.case.kv}` : ""}; Fellenius ${c.fs.fellenius.toFixed(3)}, Bishop ${c.fs.bishop.toFixed(3)}, Janbu ${c.fs.janbu.toFixed(3)}${sp !== null ? `, Spencer ${sp.toFixed(3)}` : ""}`
+		});
+		if (r.manual) checks.push({
+			name: `Talud · ${r.case.name} (superficie del usuario)`,
+			ratio: r.case.FSmin / r.manual.F,
+			ok: r.manual.F >= r.case.FSmin - 1e-9,
+			detail: `Círculo (${r.manual.circle.xc.toFixed(2)}; ${r.manual.circle.yc.toFixed(2)}) R = ${r.manual.circle.R.toFixed(2)} m: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}`
+		});
+		const md = buildModel(inp, r.case.water);
+		const edge = .01 * (md.x1 - md.x0) + .05;
+		if (Math.abs(c.xEntry - inp.surface[0].x) < edge || Math.abs(c.xEntry - inp.surface[inp.surface.length - 1].x) < edge || Math.abs(c.xExit - inp.surface[0].x) < edge || Math.abs(c.xExit - inp.surface[inp.surface.length - 1].x) < edge) warnings.push(`${r.case.name}: la superficie crítica llega al borde del modelo; amplíe la geometría (o los límites de búsqueda) para confirmar que no hay superficies más críticas.`);
+		if (!S_AUTO(inp)) {
+			const e = inp.search.entry, x = inp.search.exit;
+			const near = (v, a, b) => Math.min(Math.abs(v - a), Math.abs(v - b)) < edge;
+			if (near(c.xEntry, e.x1, e.x2) || near(c.xExit, x.x1, x.x2)) warnings.push(`${r.case.name}: la superficie crítica está en el límite de la zona de búsqueda; amplíe los rangos de entrada y salida.`);
+		}
+		if (c.slices.some((s) => mAlpha(s, c.fs.bishop) < .2)) warnings.push(`${r.case.name}: hay dovelas con mα < 0.2 en la superficie crítica (base muy inclinada en el pie); el resultado de Bishop/Janbu puede ser poco fiable.`);
+		if (sp === null) warnings.push(`${r.case.name}: el método de Spencer no tiene solución con inclinación constante de las fuerzas entre dovelas en la superficie crítica (habitual con entradas muy empinadas, donde se formaría una grieta de tracción); se informan los demás métodos.`);
+		else if (Math.abs(sp - c.fs.bishop) / c.fs.bishop > .07) warnings.push(`${r.case.name}: Spencer (${sp.toFixed(3)}) difiere más de 7 % de Bishop (${c.fs.bishop.toFixed(3)}); revise la superficie crítica.`);
+	}
+	const xs = inp.surface.map((q) => q.x), ys = inp.surface.map((q) => q.y);
+	let ymin = Math.min(...ys);
+	const arcBottom = (c, xa, xb) => c.xc >= Math.min(xa, xb) && c.xc <= Math.max(xa, xb) ? c.yc - c.R : Math.min(...[xa, xb].map((x) => c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0))));
+	for (const r of cases) {
+		for (const s of [r.critical, r.manual]) if (s) ymin = Math.min(ymin, arcBottom(s.circle, s.xEntry, s.xExit));
+		for (const s of r.surfaces) ymin = Math.min(ymin, arcBottom(s.circle, s.xa, s.xb));
+	}
+	for (const l of inp.layers.slice(0, -1)) for (const q of l.bottom) ymin = Math.min(ymin, q.y);
+	let ymax = Math.max(...ys, ...inp.water.on ? inp.water.pts.map((q) => q.y) : []);
+	const h0 = Math.max(ymax - ymin, 1);
+	for (const r of cases) for (const s of [r.critical, r.manual]) if (s && s.circle.yc + .3 <= ymax + .8 * h0) ymax = Math.max(ymax, s.circle.yc + .3);
+	const h = Math.max(ymax - ymin, 1);
+	return {
+		cases,
+		checks,
+		warnings,
+		ok: checks.every((c) => c.ok || c.advisory) && cases.every((c) => c.critical !== null),
+		mirrored: buildModel(inp, false).mirrored,
+		bounds: {
+			x0: Math.min(...xs),
+			x1: Math.max(...xs),
+			ymin: ymin - .08 * h,
+			ymax: ymax + .05 * h
+		}
+	};
+}
+var S_AUTO = (inp) => inp.search.auto;
+/** Fondo del estrato k en coordenadas del usuario (−∞ para el último). */
+function slopeLayerBottom(inp, k, x) {
+	if (k >= inp.layers.length - 1 || !inp.layers[k].bottom.length) return -Infinity;
+	return polyY(sortX(inp.layers[k].bottom), x);
+}
+// src/draw/svg.ts
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var LIGHT = {
+	bg: "#ffffff",
+	ink: "#12233d",
+	muted: "#5a6b85",
+	line: "#cbd5e4",
+	grid: "#e8eef6",
+	concrete: "#d9e3f0",
+	concreteStroke: "#12335e",
+	col: "#34445e",
+	soil: "#e9c58f",
+	soilStroke: "#b5894a",
+	dim: "#c0392b",
+	accent: "#d9822b",
+	rebar: "#d62839",
+	water: "#4da3ff",
+	ok: "#138a48",
+	bad: "#c62a2f"
+};
+var FONT$1 = "font-family=\"Segoe UI, Arial, Helvetica, sans-serif\"";
+function text$1(x, y, s, opts = {}) {
+	const { size = 12, fill = "#000", anchor = "start", weight = 400, rotate, italic, baseline, halo } = opts;
+	const tr = rotate ? ` transform="rotate(${rotate} ${x.toFixed(2)} ${y.toFixed(2)})"` : "";
+	return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" ${FONT$1} font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}"${italic ? " font-style=\"italic\"" : ""}${baseline ? ` dominant-baseline="${baseline}"` : ""}${halo ? ` stroke="${halo}" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"` : ""}${tr}>${esc(s)}</text>`;
+}
+function line(x1, y1, x2, y2, stroke, w = 1, dash) {
+	return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${stroke}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+}
+function poly(pts, fill, stroke, w = 1, extra = "") {
+	return `<polygon points="${pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" ${extra}/>`;
+}
+function arrowHead(x, y, ang, size, fill) {
+	const a = Math.PI / 7;
+	const p1 = {
+		x: x - size * Math.cos(ang - a),
+		y: y - size * Math.sin(ang - a)
+	};
+	const p2 = {
+		x: x - size * Math.cos(ang + a),
+		y: y - size * Math.sin(ang + a)
+	};
+	return `<polygon points="${x.toFixed(2)},${y.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}" fill="${fill}"/>`;
+}
+function arrow(x1, y1, x2, y2, stroke, w = 1.4, head = 7) {
+	const ang = Math.atan2(y2 - y1, x2 - x1);
+	return line(x1, y1, x2 - Math.cos(ang) * head * .6, y2 - Math.sin(ang) * head * .6, stroke, w) + arrowHead(x2, y2, ang, head, stroke);
+}
+/** Cota lineal con flechas en ambos extremos y texto centrado. */
+function dimLine(x1, y1, x2, y2, label, color, offset = 0, size = 11, side = 1) {
+	const ang = Math.atan2(y2 - y1, x2 - x1);
+	const nx = -Math.sin(ang) * offset * side;
+	const ny = Math.cos(ang) * offset * side;
+	const ax = x1 + nx, ay = y1 + ny, bx = x2 + nx, by = y2 + ny;
+	const ext = (px, py, qx, qy) => line(px, py, qx + (qx - px) * .08, qy + (qy - py) * .08, color, .6, "2 2");
+	let s = "";
+	if (offset !== 0) s += ext(x1, y1, ax, ay) + ext(x2, y2, bx, by);
+	s += line(ax, ay, bx, by, color, .9);
+	s += arrowHead(ax, ay, ang + Math.PI, 5.5, color) + arrowHead(bx, by, ang, 5.5, color);
+	const mx = (ax + bx) / 2, my = (ay + by) / 2;
+	let rot = ang * 180 / Math.PI;
+	if (rot > 90 || rot < -90) rot += 180;
+	s += `<g>${text$1(mx, my - 3, label, {
+		size,
+		fill: color,
+		anchor: "middle",
+		rotate: rot,
+		weight: 500
+	})}</g>`;
+	return s;
+}
+/**
+* Evita que los rótulos queden fuera del recuadro o se solapen: estima el cuadro de cada <text> y lo desplaza
+* (primero hacia dentro del lienzo y luego en vertical u horizontal) hasta que no choque con los ya colocados.
+*/
+function declutterText(body, W, H) {
+	const re = /<text x="([\d.\-]+)" y="([\d.\-]+)"([^>]*?)font-size="([\d.]+)"([^>]*?)text-anchor="(\w+)"([^>]*?)>([^<]*)<\/text>/g;
+	const items = [];
+	let m;
+	while (m = re.exec(body)) {
+		const x = +m[1], y = +m[2], size = +m[4], anchor = m[6];
+		const rm = /rotate\(([\-\d.]+) /.exec(m[7]);
+		const rot = rm ? +rm[1] : 0;
+		const bold = /font-weight="(6|7|8|9)\d\d"/.test(m[3] + m[5] + m[7]);
+		const len = m[8].replace(/&[a-z#0-9]+;/g, "x").length * size * (bold ? .58 : .54);
+		const vertical = Math.abs(rot) > 45;
+		let box;
+		if (vertical) box = {
+			x: x - size,
+			y: anchor === "middle" ? y - len / 2 : anchor === "end" ? y - len : y,
+			w: size,
+			h: len
+		};
+		else box = {
+			x: anchor === "middle" ? x - len / 2 : anchor === "end" ? x - len : x,
+			y: y - size * .8,
+			w: len,
+			h: size
+		};
+		items.push({
+			...box,
+			fixed: size >= 13,
+			start: m.index,
+			end: m.index + m[0].length,
+			m,
+			rot
+		});
+	}
+	if (!items.length) return body;
+	const placed = [];
+	const shifts = [];
+	const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2;
+	const inside = (a) => a.x >= 3 && a.x + a.w <= W - 3 && a.y >= 3 && a.y + a.h <= H - 3;
+	const free = (a) => !placed.some((b) => hit(a, b));
+	for (const it of items) {
+		let dx = 0, dy = 0;
+		const cur = { ...it };
+		if (cur.x < 3) dx = 3 - cur.x;
+		else if (cur.x + cur.w > W - 3) dx = W - 3 - cur.w - cur.x;
+		if (cur.y < 3) dy = 3 - cur.y;
+		else if (cur.y + cur.h > H - 3) dy = H - 3 - cur.h - cur.y;
+		cur.x += dx;
+		cur.y += dy;
+		if (!it.fixed && !free(cur)) {
+			const vert = Math.abs(it.rot) > 45;
+			const step = vert ? it.w + 2 : it.h + 1;
+			let found = false;
+			for (let k = 1; k <= 16 && !found; k++) {
+				const cands = vert ? [
+					{
+						x: step * k,
+						y: 0
+					},
+					{
+						x: -step * k,
+						y: 0
+					},
+					{
+						x: 0,
+						y: step * k
+					},
+					{
+						x: 0,
+						y: -step * k
+					}
+				] : [
+					{
+						x: 0,
+						y: step * k
+					},
+					{
+						x: 0,
+						y: -step * k
+					},
+					{
+						x: (it.w + 4) * Math.min(k, 2),
+						y: 0
+					},
+					{
+						x: -(it.w + 4) * Math.min(k, 2),
+						y: 0
+					},
+					{
+						x: (it.w / 2 + 4) * Math.min(k, 3),
+						y: step * k
+					},
+					{
+						x: -(it.w / 2 + 4) * Math.min(k, 3),
+						y: step * k
+					},
+					{
+						x: (it.w / 2 + 4) * Math.min(k, 3),
+						y: -step * k
+					},
+					{
+						x: -(it.w / 2 + 4) * Math.min(k, 3),
+						y: -step * k
+					}
+				];
+				for (const c of cands) {
+					const t = {
+						...cur,
+						x: cur.x + c.x,
+						y: cur.y + c.y
+					};
+					if (inside(t) && free(t)) {
+						dx += c.x;
+						dy += c.y;
+						cur.x = t.x;
+						cur.y = t.y;
+						found = true;
+						break;
+					}
+				}
+			}
+		}
+		placed.push(cur);
+		shifts.push({
+			dx,
+			dy
+		});
+	}
+	let out = "";
+	let last = 0;
+	items.forEach((it, i) => {
+		const { dx, dy } = shifts[i];
+		out += body.slice(last, it.start);
+		last = it.end;
+		if (Math.abs(dx) < .01 && Math.abs(dy) < .01) {
+			out += it.m[0];
+			return;
+		}
+		let t = it.m[0].replace(/^<text x="([\d.\-]+)" y="([\d.\-]+)"/, (_, a, b) => `<text x="${(+a + dx).toFixed(2)}" y="${(+b + dy).toFixed(2)}"`);
+		t = t.replace(/rotate\(([\-\d.]+) ([\d.\-]+) ([\d.\-]+)\)/, (_, r, a, b) => `rotate(${r} ${(+a + dx).toFixed(2)} ${(+b + dy).toFixed(2)})`);
+		out += t;
+	});
+	return out + body.slice(last);
+}
+function svgWrap(w, h, body, bg) {
+	const b = declutterText(body, w, h);
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${FONT$1}>${bg ? `<rect width="${w}" height="${h}" fill="${bg}"/>` : ""}${b}</svg>`;
+}
+/** Escala de colores secuencial (azul claro → naranja intenso) para presiones. */
+function heat(t) {
+	const c = Math.min(Math.max(t, 0), 1);
+	const stops = [
+		[0, [
+			214,
+			234,
+			255
+		]],
+		[.35, [
+			150,
+			210,
+			225
+		]],
+		[.6, [
+			250,
+			224,
+			140
+		]],
+		[.8, [
+			244,
+			160,
+			80
+		]],
+		[1, [
+			205,
+			70,
+			50
+		]]
+	];
+	for (let i = 1; i < stops.length; i++) if (c <= stops[i][0]) {
+		const [t0, a] = stops[i - 1];
+		const [t1, b] = stops[i];
+		const k = (c - t0) / (t1 - t0);
+		return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)},${Math.round(a[1] + (b[1] - a[1]) * k)},${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+	}
+	return "rgb(205,70,50)";
+}
+/** Paso "bonito" para rejillas. */
+function niceStep(range, target = 8) {
+	const raw = range / target;
+	const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+	const n = raw / mag;
+	return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
+}
+/** Gráfico de líneas simple con ejes y cuadrícula. */
+function lineChart(opts) {
+	const { w, h, theme, series, xLabel, yLabel } = opts;
+	const m = {
+		l: 56,
+		r: 16,
+		t: opts.title ? 34 : 14,
+		b: 42
+	};
+	const allX = series.flatMap((s) => s.xs), allY = series.flatMap((s) => s.ys);
+	let xmin = Math.min(...allX), xmax = Math.max(...allX);
+	let ymin = Math.min(0, ...allY), ymax = Math.max(0, ...allY);
+	if (xmax - xmin < 1e-9) xmax = xmin + 1;
+	if (ymax - ymin < 1e-9) ymax = ymin + 1;
+	const pad = (ymax - ymin) * .06;
+	ymax += pad;
+	if (ymin < 0) ymin -= pad;
+	const X = (x) => m.l + (x - xmin) / (xmax - xmin) * (w - m.l - m.r);
+	const Y = (y) => opts.invertY ? m.t + (y - ymin) / (ymax - ymin) * (h - m.t - m.b) : h - m.b - (y - ymin) / (ymax - ymin) * (h - m.t - m.b);
+	let s = "";
+	const sx = niceStep(xmax - xmin, 6), sy = niceStep(ymax - ymin, 5);
+	const xf = opts.xFmt ?? ((v) => String(+v.toFixed(2)));
+	const yf = opts.yFmt ?? ((v) => String(+v.toFixed(1)));
+	for (let v = Math.ceil(xmin / sx) * sx; v <= xmax + 1e-9; v += sx) {
+		s += line(X(v), m.t, X(v), h - m.b, theme.grid, 1);
+		s += text$1(X(v), h - m.b + 15, xf(v), {
+			size: 10.5,
+			fill: theme.muted,
+			anchor: "middle"
+		});
+	}
+	for (let v = Math.ceil(ymin / sy) * sy; v <= ymax + 1e-9; v += sy) {
+		s += line(m.l, Y(v), w - m.r, Y(v), theme.grid, 1);
+		s += text$1(m.l - 6, Y(v) + 3.5, yf(v), {
+			size: 10.5,
+			fill: theme.muted,
+			anchor: "end"
+		});
+	}
+	s += line(m.l, m.t, m.l, h - m.b, theme.line, 1.2) + line(m.l, h - m.b, w - m.r, h - m.b, theme.line, 1.2);
+	if (opts.zeroLine !== false && ymin < 0) s += line(m.l, Y(0), w - m.r, Y(0), theme.muted, 1, "4 3");
+	for (const se of series) {
+		const pts = se.xs.map((x, i) => `${X(x).toFixed(1)},${Y(se.ys[i]).toFixed(1)}`);
+		if (opts.fillArea) s += `<polygon points="${X(se.xs[0]).toFixed(1)},${Y(0).toFixed(1)} ${pts.join(" ")} ${X(se.xs[se.xs.length - 1]).toFixed(1)},${Y(0).toFixed(1)}" fill="${se.color}" opacity="0.14"/>`;
+		if (se.points) {
+			se.xs.forEach((x, i) => {
+				const px = X(x), py = Y(se.ys[i]);
+				s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${se.r ?? 4}" fill="${se.color}" stroke="${theme.bg}" stroke-width="1.2"/>`;
+				const lb = se.labels?.[i];
+				const right = !!lb && px > w - m.r - lb.length * 6;
+				if (lb) s += text$1(px + (right ? -1 : 1) * ((se.r ?? 4) + 4), py - 4, lb, {
+					size: 10,
+					fill: se.color,
+					weight: 600,
+					halo: theme.bg,
+					anchor: right ? "end" : "start"
+				});
+			});
+			continue;
+		}
+		s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ""}/>`;
+	}
+	s += text$1((m.l + w - m.r) / 2, h - 6, xLabel, {
+		size: 11,
+		fill: theme.muted,
+		anchor: "middle"
+	});
+	s += text$1(13, (m.t + h - m.b) / 2, yLabel, {
+		size: 11,
+		fill: theme.muted,
+		anchor: "middle",
+		rotate: -90
+	});
+	if (opts.title) s += text$1(m.l, 20, opts.title, {
+		size: 12.5,
+		fill: theme.ink,
+		weight: 600
+	});
+	if (series.length > 1) {
+		let lx = w - m.r - 4;
+		for (const se of [...series].reverse()) {
+			const tw = se.name.length * 6 + 26;
+			lx -= tw;
+			s += (se.points ? `<circle cx="${lx + 8}" cy="16" r="${se.r ?? 4}" fill="${se.color}"/>` : line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash)) + text$1(lx + 20, 20, se.name, {
+				size: 10.5,
+				fill: theme.muted
+			});
+		}
+	}
+	return svgWrap(w, h, s, theme.bg);
+}
+function polyline(pts, stroke, w = 2, dash) {
+	return `<polyline points="${pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+}
+// src/draw/slopeDraw.ts
+var SOIL_LIGHT = [
+	"#ecd3a2",
+	"#cfdcae",
+	"#bfd3e3",
+	"#e0bba5",
+	"#d2c9e0",
+	"#e6d890",
+	"#c7e0cf",
+	"#e7c1c9"
+];
+var SOIL_DARK = [
+	"#6b5630",
+	"#4d5d35",
+	"#36506a",
+	"#6a4636",
+	"#4c4366",
+	"#6a6030",
+	"#35584a",
+	"#64404a"
+];
+function soilColor(th, k, bedrock = false) {
+	if (bedrock) return th.bg === "#ffffff" ? "#b9bec7" : "#4a5160";
+	const pal = th.bg === "#ffffff" ? SOIL_LIGHT : SOIL_DARK;
+	return pal[k % pal.length];
+}
+/** Color de una superficie según su FS relativo al mínimo (rojo = crítica). */
+function fsColor(F, Fmin) {
+	const t = Math.min(Math.max((F - Fmin) / Math.max(.5 * Fmin, 1e-6), 0), 1);
+	const stops = [
+		[0, [
+			214,
+			40,
+			57
+		]],
+		[.35, [
+			240,
+			140,
+			50
+		]],
+		[.7, [
+			220,
+			200,
+			60
+		]],
+		[1, [
+			90,
+			170,
+			110
+		]]
+	];
+	for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+		const [t0, a] = stops[i - 1], [t1, b] = stops[i];
+		const k = (t - t0) / (t1 - t0);
+		return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",")})`;
+	}
+	return "rgb(90,170,110)";
+}
+function slopeSectionSvg(inp, res, o) {
+	const W = o.W ?? 860;
+	const th = o.theme ?? LIGHT;
+	const cr = res.cases[o.caseIdx ?? 0];
+	const b = res.bounds;
+	const m = {
+		l: 54,
+		r: 18,
+		t: 34 + (inp.loads.some((q) => q.q > 0) ? 38 : 0),
+		b: 40
+	};
+	const sx = (W - m.l - m.r) / Math.max(b.x1 - b.x0, 1e-6);
+	const H = Math.min(o.H ?? 520, Math.max(260, Math.ceil(m.t + m.b + (b.ymax - b.ymin) * sx)));
+	const sy = (H - m.t - m.b) / Math.max(b.ymax - b.ymin, 1e-6);
+	const s = Math.min(sx, sy);
+	const ox = m.l + (W - m.l - m.r - (b.x1 - b.x0) * s) / 2;
+	const oy = m.t + (H - m.t - m.b - (b.ymax - b.ymin) * s) / 2;
+	const X = (x) => ox + (x - b.x0) * s;
+	const Y = (y) => oy + (b.ymax - y) * s;
+	let g = "";
+	const stp = niceStep(Math.max(b.x1 - b.x0, b.ymax - b.ymin), 10);
+	for (let x = Math.ceil(b.x0 / stp) * stp; x <= b.x1 + 1e-9; x += stp) {
+		g += line(X(x), Y(b.ymax), X(x), Y(b.ymin), th.grid, 1);
+		g += text$1(X(x), Y(b.ymin) + 15, String(+x.toFixed(2)), {
+			size: 10,
+			fill: th.muted,
+			anchor: "middle"
+		});
+	}
+	for (let y = Math.ceil(b.ymin / stp) * stp; y <= b.ymax + 1e-9; y += stp) {
+		g += line(X(b.x0), Y(y), X(b.x1), Y(y), th.grid, 1);
+		g += text$1(X(b.x0) - 6, Y(y) + 3.5, String(+y.toFixed(2)), {
+			size: 10,
+			fill: th.muted,
+			anchor: "end"
+		});
+	}
+	g += text$1((X(b.x0) + X(b.x1)) / 2, H - 6, `x (${o.fmt.l("len")})`, {
+		size: 10.5,
+		fill: th.muted,
+		anchor: "middle"
+	});
+	g += text$1(14, (Y(b.ymax) + Y(b.ymin)) / 2, `Cota (${o.fmt.l("len")})`, {
+		size: 10.5,
+		fill: th.muted,
+		anchor: "middle",
+		rotate: -90
+	});
+	const xsSet = /* @__PURE__ */ new Set([b.x0, b.x1]);
+	const nS = 240;
+	for (let i = 0; i <= nS; i++) xsSet.add(b.x0 + (b.x1 - b.x0) * i / nS);
+	for (const q of inp.surface) xsSet.add(q.x);
+	inp.layers.forEach((l) => l.bottom.forEach((q) => xsSet.add(q.x)));
+	const xs = [...xsSet].filter((x) => x >= b.x0 - 1e-9 && x <= b.x1 + 1e-9).sort((a, c) => a - c);
+	const surf = [...inp.surface].sort((a, c) => a.x - c.x);
+	const ys = (x) => polyY(surf, x);
+	const topOf = (k, x) => {
+		let t = ys(x);
+		for (let j = 0; j < k; j++) t = Math.min(t, slopeLayerBottom(inp, j, x));
+		return t;
+	};
+	inp.layers.forEach((l, k) => {
+		const top = xs.map((x) => ({
+			x,
+			y: topOf(k, x)
+		}));
+		const bot = xs.map((x) => ({
+			x,
+			y: Math.max(Math.min(topOf(k, x), slopeLayerBottom(inp, k, x)), b.ymin)
+		}));
+		if (top.every((p, i) => p.y - bot[i].y < 1e-6)) return;
+		const pts = [...top, ...bot.reverse()].map((p) => ({
+			x: X(p.x),
+			y: Y(p.y)
+		}));
+		g += poly(pts, soilColor(th, k, l.bedrock), "none", 0, "fill-opacity=\"0.9\"");
+		if (l.bedrock) {
+			const id = `rk${k}`;
+			g += `<defs><pattern id="${id}" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="${th.muted}" stroke-width="1" stroke-opacity="0.45"/></pattern></defs>`;
+			g += poly(pts, `url(#${id})`, "none", 0);
+		}
+		if (k < inp.layers.length - 1) {
+			const bl = xs.map((x) => ({
+				x,
+				y: Math.min(topOf(k, x), slopeLayerBottom(inp, k, x))
+			})).filter((p) => p.y > b.ymin);
+			if (bl.length > 1) g += `<polyline points="${bl.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(" ")}" fill="none" stroke="${th.soilStroke}" stroke-width="1"/>`;
+		}
+	});
+	inp.layers.forEach((l, k) => {
+		const th2 = xs.map((x) => {
+			const t = topOf(k, x), bo = Math.max(Math.min(t, slopeLayerBottom(inp, k, x)), b.ymin);
+			return {
+				x,
+				y: (t + bo) / 2,
+				t: t - bo
+			};
+		});
+		const tmax = Math.max(...th2.map((q) => q.t), 0);
+		const near = th2.filter((q) => q.t >= .9 * tmax);
+		const best = near[Math.floor(near.length / 2)];
+		const lbl = `${l.name}${l.bedrock ? " (impenetrable)" : ` · c = ${l.c} kPa · φ = ${l.phi}°`}`;
+		if (best && best.t * s > 14) g += text$1(Math.min(Math.max(X(best.x), m.l + lbl.length * 3), W - m.r - lbl.length * 3), Y(best.y) + 4, lbl, {
+			size: 10.5,
+			fill: th.ink,
+			anchor: "middle",
+			halo: th.bg,
+			weight: 600
+		});
+	});
+	g += `<polyline points="${xs.map((x) => `${X(x).toFixed(1)},${Y(ys(x)).toFixed(1)}`).join(" ")}" fill="none" stroke="${th.ink}" stroke-width="2"/>`;
+	if (inp.water.on && inp.water.pts.length && (cr?.case.water ?? true)) {
+		const wp = [...inp.water.pts].sort((a, c) => a.x - c.x);
+		const wl = xs.map((x) => ({
+			x,
+			y: polyY(wp, x)
+		}));
+		const pond = xs.filter((x) => polyY(wp, x) > ys(x) + 1e-6);
+		if (pond.length > 1) {
+			const top = pond.map((x) => ({
+				x: X(x),
+				y: Y(polyY(wp, x))
+			}));
+			const bot = [...pond].reverse().map((x) => ({
+				x: X(x),
+				y: Y(ys(x))
+			}));
+			g += poly([...top, ...bot], th.water, "none", 0, "fill-opacity=\"0.25\"");
+		}
+		g += `<polyline points="${wl.map((p) => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(" ")}" fill="none" stroke="${th.water}" stroke-width="1.8" stroke-dasharray="8 4"/>`;
+		const xw = wp[0].x + .06 * (b.x1 - b.x0), yw = polyY(wp, xw);
+		g += `<polygon points="${X(xw) - 6},${Y(yw) - 10} ${X(xw) + 6},${Y(yw) - 10} ${X(xw)},${Y(yw) - 1}" fill="${th.water}"/>`;
+	}
+	for (const ld of inp.loads) {
+		if (!(ld.q > 0)) continue;
+		const a = Math.min(ld.x1, ld.x2), c = Math.max(ld.x1, ld.x2);
+		const n = Math.max(2, Math.round((c - a) * s / 22));
+		const hh = 26;
+		const top = (x) => Y(ys(x)) - hh - 4;
+		g += line(X(a), top(a), X(c), top(c), th.accent, 1.6);
+		for (let i = 0; i <= n; i++) {
+			const x = a + (c - a) * i / n;
+			g += arrow(X(x), top(x), X(x), Y(ys(x)) - 2, th.accent, 1.3, 6);
+		}
+		g += text$1((X(a) + X(c)) / 2, top((a + c) / 2) - 5, `q = ${o.fmt.u("press", ld.q, 1)}`, {
+			size: 10.5,
+			fill: th.accent,
+			anchor: "middle",
+			weight: 600,
+			halo: th.bg
+		});
+	}
+	const arcPts = (c, xa, xb) => {
+		const out = [];
+		const n = 90;
+		for (let i = 0; i <= n; i++) {
+			const x = xa + (xb - xa) * i / n;
+			const y = c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0));
+			out.push(`${X(x).toFixed(1)},${Y(y).toFixed(1)}`);
+		}
+		return out.join(" ");
+	};
+	if (cr && o.showSurfaces !== false && cr.surfaces.length) {
+		const Fmin = cr.surfaces[0].F;
+		for (const sf of [...cr.surfaces].reverse()) g += `<polyline points="${arcPts(sf.circle, sf.xa, sf.xb)}" fill="none" stroke="${fsColor(sf.F, Fmin)}" stroke-width="1" stroke-opacity="0.75"/>`;
+	}
+	const drawSurface = (sr, col, label, dash) => {
+		const c = sr.circle;
+		if (o.showSlices !== false) for (const sl of sr.slices) {
+			const x0 = sl.x - sl.b / 2;
+			const yb0 = c.yc - Math.sqrt(Math.max(c.R * c.R - (x0 - c.xc) ** 2, 0));
+			if (ys(x0) > yb0 + 1e-6) g += line(X(x0), Y(ys(x0)), X(x0), Y(yb0), col, .7, void 0).replace("/>", " stroke-opacity=\"0.55\"/>");
+		}
+		g += `<polyline points="${arcPts(c, Math.min(sr.xEntry, sr.xExit), Math.max(sr.xEntry, sr.xExit))}" fill="none" stroke="${col}" stroke-width="3"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+		if (c.yc <= b.ymax + 1e-9 && c.xc >= b.x0 && c.xc <= b.x1) {
+			for (const xe of [sr.xEntry, sr.xExit]) g += line(X(c.xc), Y(c.yc), X(xe), Y(ys(xe)), col, .9, "4 4");
+			g += `<circle cx="${X(c.xc).toFixed(1)}" cy="${Y(c.yc).toFixed(1)}" r="4" fill="${col}"/>`;
+			g += text$1(X(c.xc) + 8, Y(c.yc) + 4, label, {
+				size: 12,
+				fill: col,
+				weight: 700,
+				halo: th.bg
+			});
+		} else {
+			const xl = Math.min(Math.max(c.xc, Math.min(sr.xEntry, sr.xExit)), Math.max(sr.xEntry, sr.xExit));
+			g += text$1(X(xl), Y(c.yc - Math.sqrt(Math.max(c.R * c.R - (xl - c.xc) ** 2, 0))) + 16, label, {
+				size: 12,
+				fill: col,
+				weight: 700,
+				anchor: "middle",
+				halo: th.bg
+			});
+		}
+	};
+	const crit = o.showCritical !== false;
+	if (crit && cr?.manual) drawSurface(cr.manual, th.bg === "#ffffff" ? "#7b3fbf" : "#c39bf0", `Usuario: FS = ${cr.manual.F.toFixed(3)}`, "9 5");
+	if (crit && cr?.critical) drawSurface(cr.critical, th.bad, `FS = ${cr.critical.F.toFixed(3)}`);
+	const method = SLOPE_METHODS.find((q) => q.id === inp.search.method)?.short ?? "";
+	const ttl = o.title ?? (cr ? `${cr.case.name} — ${method}${cr.critical ? ` · círculo crítico (${cr.critical.circle.xc.toFixed(2)}; ${cr.critical.circle.yc.toFixed(2)}) R = ${cr.critical.circle.R.toFixed(2)} m` : ""}` : inp.name);
+	g += text$1(10, 20, ttl, {
+		size: 12.5,
+		fill: th.ink,
+		weight: 600
+	});
+	if (cr && o.showSurfaces !== false && cr.surfaces.length > 1) {
+		const Fmin = cr.surfaces[0].F;
+		const lx = W - m.r - 150, ly = H - 9;
+		for (let i = 0; i < 40; i++) g += `<rect x="${lx + i * 3}" y="${ly - 7}" width="3" height="8" fill="${fsColor(Fmin * (1 + .5 * i / 39), Fmin)}"/>`;
+		g += text$1(lx - 4, ly, `FS ${Fmin.toFixed(2)}`, {
+			size: 9.5,
+			fill: th.muted,
+			anchor: "end"
+		}) + text$1(lx + 124, ly, `${(Fmin * 1.5).toFixed(2)}+`, {
+			size: 9.5,
+			fill: th.muted
+		});
+	}
+	return svgWrap(W, H, g, th.bg);
+}
 // src/core/units.ts
 var G = 9.80665;
 var TABLE = {
@@ -30009,6 +31459,7 @@ function newProject() {
 			data: defaultWall("cantilever")
 		}],
 		piles: [],
+		slopes: [],
 		units: "SI",
 		theme: "light"
 	};
@@ -30044,6 +31495,10 @@ function normalizeProject(raw) {
 		id: it.id ?? uid(),
 		data: normalizePile(it.data)
 	})) : [];
+	p.slopes = Array.isArray(raw?.slopes) ? raw.slopes.map((it) => ({
+		id: it.id ?? uid(),
+		data: normalizeSlope(it.data)
+	})) : [];
 	return p;
 }
 function normalizeFooting(raw) {
@@ -30052,6 +31507,189 @@ function normalizeFooting(raw) {
 	if (Array.isArray(raw?.vertices)) f.vertices = raw.vertices;
 	if (Array.isArray(raw?.combos)) f.combos = raw.combos;
 	return f;
+}
+function normalizeSlope(raw) {
+	const base = defaultSlope();
+	const s = deepMerge(base, raw);
+	if (Array.isArray(raw?.layers)) s.layers = raw.layers.map((l, i) => deepMerge({
+		...defaultSlopeLayers()[0],
+		id: "l" + (i + 1),
+		bottom: []
+	}, l));
+	if (Array.isArray(raw?.cases)) s.cases = raw.cases.map((c, i) => deepMerge({
+		...base.cases[0],
+		id: "c" + (i + 1)
+	}, c));
+	return s;
+}
+function exampleSlopes() {
+	return [
+		{
+			title: "Talud de corte en dos estratos",
+			desc: "Arcilla limosa sobre arena densa y roca, con nivel freático, sobrecarga y sismo.",
+			make: () => defaultSlope()
+		},
+		{
+			title: "Terraplén sobre arcilla blanda",
+			desc: "Terraplén granular 2:1 de 6 m sobre arcilla blanda no drenada (φ = 0).",
+			make: () => {
+				const s = defaultSlope();
+				s.name = "Terraplén TR-1";
+				s.surface = [
+					{
+						x: -20,
+						y: 6
+					},
+					{
+						x: 0,
+						y: 6
+					},
+					{
+						x: 12,
+						y: 0
+					},
+					{
+						x: 40,
+						y: 0
+					}
+				];
+				s.layers = [
+					{
+						id: "l1",
+						name: "Relleno granular",
+						gamma: 19,
+						gammaSat: 20,
+						c: 0,
+						phi: 34,
+						bottom: [{
+							x: -20,
+							y: 0
+						}, {
+							x: 40,
+							y: 0
+						}],
+						bedrock: false
+					},
+					{
+						id: "l2",
+						name: "Arcilla blanda (su)",
+						gamma: 16,
+						gammaSat: 16,
+						c: 30,
+						phi: 0,
+						bottom: [{
+							x: -20,
+							y: -8
+						}, {
+							x: 40,
+							y: -8
+						}],
+						bedrock: false
+					},
+					{
+						id: "l3",
+						name: "Grava densa",
+						gamma: 21,
+						gammaSat: 21,
+						c: 0,
+						phi: 40,
+						bottom: [],
+						bedrock: true
+					}
+				];
+				s.water = {
+					on: false,
+					pts: [{
+						x: -20,
+						y: 0
+					}, {
+						x: 40,
+						y: 0
+					}]
+				};
+				s.loads = [{
+					x1: -12,
+					x2: -2,
+					q: 12
+				}];
+				s.cases = [{
+					id: "c1",
+					name: "Final de construcción",
+					kh: 0,
+					kv: 0,
+					FSmin: 1.3,
+					water: false
+				}, {
+					id: "c2",
+					name: "Sísmico pseudoestático",
+					kh: .12,
+					kv: 0,
+					FSmin: 1,
+					water: false
+				}];
+				return s;
+			}
+		},
+		{
+			title: "Talud de arena con flujo",
+			desc: "Talud 1.8:1 en arena limosa con nivel freático alto.",
+			make: () => {
+				const s = defaultSlope();
+				s.name = "Talud TA-1";
+				s.surface = [
+					{
+						x: -15,
+						y: 8
+					},
+					{
+						x: 0,
+						y: 8
+					},
+					{
+						x: 14.4,
+						y: 0
+					},
+					{
+						x: 35,
+						y: 0
+					}
+				];
+				s.layers = [{
+					id: "l1",
+					name: "Arena limosa",
+					gamma: 18.5,
+					gammaSat: 20,
+					c: 5,
+					phi: 33,
+					bottom: [],
+					bedrock: false
+				}];
+				s.water = {
+					on: true,
+					pts: [
+						{
+							x: -15,
+							y: 5
+						},
+						{
+							x: 0,
+							y: 4.5
+						},
+						{
+							x: 14.4,
+							y: 0
+						},
+						{
+							x: 35,
+							y: 0
+						}
+					]
+				};
+				s.loads = [];
+				return s;
+			}
+		}
+	];
 }
 function normalizePile(raw) {
 	const base = defaultPileInput(raw?.pile?.kind ?? "concrete");
@@ -30564,367 +32202,6 @@ function exampleWalls() {
 		pool("Muro de piscina de concreto", "Voladizo con agua en el lado interior: se evalúan piscina vacía y llena.", "cantilever", 2.4),
 		pool("Muro de piscina de bloque", "Mampostería reforzada con agua interior: vacía y llena.", "masonryReinforced", 2)
 	];
-}
-// src/draw/svg.ts
-var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var LIGHT = {
-	bg: "#ffffff",
-	ink: "#12233d",
-	muted: "#5a6b85",
-	line: "#cbd5e4",
-	grid: "#e8eef6",
-	concrete: "#d9e3f0",
-	concreteStroke: "#12335e",
-	col: "#34445e",
-	soil: "#e9c58f",
-	soilStroke: "#b5894a",
-	dim: "#c0392b",
-	accent: "#d9822b",
-	rebar: "#d62839",
-	water: "#4da3ff",
-	ok: "#138a48",
-	bad: "#c62a2f"
-};
-var FONT$1 = "font-family=\"Segoe UI, Arial, Helvetica, sans-serif\"";
-function text$1(x, y, s, opts = {}) {
-	const { size = 12, fill = "#000", anchor = "start", weight = 400, rotate, italic, baseline, halo } = opts;
-	const tr = rotate ? ` transform="rotate(${rotate} ${x.toFixed(2)} ${y.toFixed(2)})"` : "";
-	return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" ${FONT$1} font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}"${italic ? " font-style=\"italic\"" : ""}${baseline ? ` dominant-baseline="${baseline}"` : ""}${halo ? ` stroke="${halo}" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"` : ""}${tr}>${esc(s)}</text>`;
-}
-function line(x1, y1, x2, y2, stroke, w = 1, dash) {
-	return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${stroke}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
-}
-function poly(pts, fill, stroke, w = 1, extra = "") {
-	return `<polygon points="${pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" ${extra}/>`;
-}
-function arrowHead(x, y, ang, size, fill) {
-	const a = Math.PI / 7;
-	const p1 = {
-		x: x - size * Math.cos(ang - a),
-		y: y - size * Math.sin(ang - a)
-	};
-	const p2 = {
-		x: x - size * Math.cos(ang + a),
-		y: y - size * Math.sin(ang + a)
-	};
-	return `<polygon points="${x.toFixed(2)},${y.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}" fill="${fill}"/>`;
-}
-function arrow(x1, y1, x2, y2, stroke, w = 1.4, head = 7) {
-	const ang = Math.atan2(y2 - y1, x2 - x1);
-	return line(x1, y1, x2 - Math.cos(ang) * head * .6, y2 - Math.sin(ang) * head * .6, stroke, w) + arrowHead(x2, y2, ang, head, stroke);
-}
-/** Cota lineal con flechas en ambos extremos y texto centrado. */
-function dimLine(x1, y1, x2, y2, label, color, offset = 0, size = 11, side = 1) {
-	const ang = Math.atan2(y2 - y1, x2 - x1);
-	const nx = -Math.sin(ang) * offset * side;
-	const ny = Math.cos(ang) * offset * side;
-	const ax = x1 + nx, ay = y1 + ny, bx = x2 + nx, by = y2 + ny;
-	const ext = (px, py, qx, qy) => line(px, py, qx + (qx - px) * .08, qy + (qy - py) * .08, color, .6, "2 2");
-	let s = "";
-	if (offset !== 0) s += ext(x1, y1, ax, ay) + ext(x2, y2, bx, by);
-	s += line(ax, ay, bx, by, color, .9);
-	s += arrowHead(ax, ay, ang + Math.PI, 5.5, color) + arrowHead(bx, by, ang, 5.5, color);
-	const mx = (ax + bx) / 2, my = (ay + by) / 2;
-	let rot = ang * 180 / Math.PI;
-	if (rot > 90 || rot < -90) rot += 180;
-	s += `<g>${text$1(mx, my - 3, label, {
-		size,
-		fill: color,
-		anchor: "middle",
-		rotate: rot,
-		weight: 500
-	})}</g>`;
-	return s;
-}
-/**
-* Evita que los rótulos queden fuera del recuadro o se solapen: estima el cuadro de cada <text> y lo desplaza
-* (primero hacia dentro del lienzo y luego en vertical u horizontal) hasta que no choque con los ya colocados.
-*/
-function declutterText(body, W, H) {
-	const re = /<text x="([\d.\-]+)" y="([\d.\-]+)"([^>]*?)font-size="([\d.]+)"([^>]*?)text-anchor="(\w+)"([^>]*?)>([^<]*)<\/text>/g;
-	const items = [];
-	let m;
-	while (m = re.exec(body)) {
-		const x = +m[1], y = +m[2], size = +m[4], anchor = m[6];
-		const rm = /rotate\(([\-\d.]+) /.exec(m[7]);
-		const rot = rm ? +rm[1] : 0;
-		const bold = /font-weight="(6|7|8|9)\d\d"/.test(m[3] + m[5] + m[7]);
-		const len = m[8].replace(/&[a-z#0-9]+;/g, "x").length * size * (bold ? .58 : .54);
-		const vertical = Math.abs(rot) > 45;
-		let box;
-		if (vertical) box = {
-			x: x - size,
-			y: anchor === "middle" ? y - len / 2 : anchor === "end" ? y - len : y,
-			w: size,
-			h: len
-		};
-		else box = {
-			x: anchor === "middle" ? x - len / 2 : anchor === "end" ? x - len : x,
-			y: y - size * .8,
-			w: len,
-			h: size
-		};
-		items.push({
-			...box,
-			fixed: size >= 13,
-			start: m.index,
-			end: m.index + m[0].length,
-			m,
-			rot
-		});
-	}
-	if (!items.length) return body;
-	const placed = [];
-	const shifts = [];
-	const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2;
-	const inside = (a) => a.x >= 3 && a.x + a.w <= W - 3 && a.y >= 3 && a.y + a.h <= H - 3;
-	const free = (a) => !placed.some((b) => hit(a, b));
-	for (const it of items) {
-		let dx = 0, dy = 0;
-		const cur = { ...it };
-		if (cur.x < 3) dx = 3 - cur.x;
-		else if (cur.x + cur.w > W - 3) dx = W - 3 - cur.w - cur.x;
-		if (cur.y < 3) dy = 3 - cur.y;
-		else if (cur.y + cur.h > H - 3) dy = H - 3 - cur.h - cur.y;
-		cur.x += dx;
-		cur.y += dy;
-		if (!it.fixed && !free(cur)) {
-			const vert = Math.abs(it.rot) > 45;
-			const step = vert ? it.w + 2 : it.h + 1;
-			let found = false;
-			for (let k = 1; k <= 16 && !found; k++) {
-				const cands = vert ? [
-					{
-						x: step * k,
-						y: 0
-					},
-					{
-						x: -step * k,
-						y: 0
-					},
-					{
-						x: 0,
-						y: step * k
-					},
-					{
-						x: 0,
-						y: -step * k
-					}
-				] : [
-					{
-						x: 0,
-						y: step * k
-					},
-					{
-						x: 0,
-						y: -step * k
-					},
-					{
-						x: (it.w + 4) * Math.min(k, 2),
-						y: 0
-					},
-					{
-						x: -(it.w + 4) * Math.min(k, 2),
-						y: 0
-					},
-					{
-						x: (it.w / 2 + 4) * Math.min(k, 3),
-						y: step * k
-					},
-					{
-						x: -(it.w / 2 + 4) * Math.min(k, 3),
-						y: step * k
-					},
-					{
-						x: (it.w / 2 + 4) * Math.min(k, 3),
-						y: -step * k
-					},
-					{
-						x: -(it.w / 2 + 4) * Math.min(k, 3),
-						y: -step * k
-					}
-				];
-				for (const c of cands) {
-					const t = {
-						...cur,
-						x: cur.x + c.x,
-						y: cur.y + c.y
-					};
-					if (inside(t) && free(t)) {
-						dx += c.x;
-						dy += c.y;
-						cur.x = t.x;
-						cur.y = t.y;
-						found = true;
-						break;
-					}
-				}
-			}
-		}
-		placed.push(cur);
-		shifts.push({
-			dx,
-			dy
-		});
-	}
-	let out = "";
-	let last = 0;
-	items.forEach((it, i) => {
-		const { dx, dy } = shifts[i];
-		out += body.slice(last, it.start);
-		last = it.end;
-		if (Math.abs(dx) < .01 && Math.abs(dy) < .01) {
-			out += it.m[0];
-			return;
-		}
-		let t = it.m[0].replace(/^<text x="([\d.\-]+)" y="([\d.\-]+)"/, (_, a, b) => `<text x="${(+a + dx).toFixed(2)}" y="${(+b + dy).toFixed(2)}"`);
-		t = t.replace(/rotate\(([\-\d.]+) ([\d.\-]+) ([\d.\-]+)\)/, (_, r, a, b) => `rotate(${r} ${(+a + dx).toFixed(2)} ${(+b + dy).toFixed(2)})`);
-		out += t;
-	});
-	return out + body.slice(last);
-}
-function svgWrap(w, h, body, bg) {
-	const b = declutterText(body, w, h);
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${FONT$1}>${bg ? `<rect width="${w}" height="${h}" fill="${bg}"/>` : ""}${b}</svg>`;
-}
-/** Escala de colores secuencial (azul claro → naranja intenso) para presiones. */
-function heat(t) {
-	const c = Math.min(Math.max(t, 0), 1);
-	const stops = [
-		[0, [
-			214,
-			234,
-			255
-		]],
-		[.35, [
-			150,
-			210,
-			225
-		]],
-		[.6, [
-			250,
-			224,
-			140
-		]],
-		[.8, [
-			244,
-			160,
-			80
-		]],
-		[1, [
-			205,
-			70,
-			50
-		]]
-	];
-	for (let i = 1; i < stops.length; i++) if (c <= stops[i][0]) {
-		const [t0, a] = stops[i - 1];
-		const [t1, b] = stops[i];
-		const k = (c - t0) / (t1 - t0);
-		return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)},${Math.round(a[1] + (b[1] - a[1]) * k)},${Math.round(a[2] + (b[2] - a[2]) * k)})`;
-	}
-	return "rgb(205,70,50)";
-}
-/** Paso "bonito" para rejillas. */
-function niceStep(range, target = 8) {
-	const raw = range / target;
-	const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-	const n = raw / mag;
-	return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag;
-}
-/** Gráfico de líneas simple con ejes y cuadrícula. */
-function lineChart(opts) {
-	const { w, h, theme, series, xLabel, yLabel } = opts;
-	const m = {
-		l: 56,
-		r: 16,
-		t: opts.title ? 34 : 14,
-		b: 42
-	};
-	const allX = series.flatMap((s) => s.xs), allY = series.flatMap((s) => s.ys);
-	let xmin = Math.min(...allX), xmax = Math.max(...allX);
-	let ymin = Math.min(0, ...allY), ymax = Math.max(0, ...allY);
-	if (xmax - xmin < 1e-9) xmax = xmin + 1;
-	if (ymax - ymin < 1e-9) ymax = ymin + 1;
-	const pad = (ymax - ymin) * .06;
-	ymax += pad;
-	if (ymin < 0) ymin -= pad;
-	const X = (x) => m.l + (x - xmin) / (xmax - xmin) * (w - m.l - m.r);
-	const Y = (y) => opts.invertY ? m.t + (y - ymin) / (ymax - ymin) * (h - m.t - m.b) : h - m.b - (y - ymin) / (ymax - ymin) * (h - m.t - m.b);
-	let s = "";
-	const sx = niceStep(xmax - xmin, 6), sy = niceStep(ymax - ymin, 5);
-	const xf = opts.xFmt ?? ((v) => String(+v.toFixed(2)));
-	const yf = opts.yFmt ?? ((v) => String(+v.toFixed(1)));
-	for (let v = Math.ceil(xmin / sx) * sx; v <= xmax + 1e-9; v += sx) {
-		s += line(X(v), m.t, X(v), h - m.b, theme.grid, 1);
-		s += text$1(X(v), h - m.b + 15, xf(v), {
-			size: 10.5,
-			fill: theme.muted,
-			anchor: "middle"
-		});
-	}
-	for (let v = Math.ceil(ymin / sy) * sy; v <= ymax + 1e-9; v += sy) {
-		s += line(m.l, Y(v), w - m.r, Y(v), theme.grid, 1);
-		s += text$1(m.l - 6, Y(v) + 3.5, yf(v), {
-			size: 10.5,
-			fill: theme.muted,
-			anchor: "end"
-		});
-	}
-	s += line(m.l, m.t, m.l, h - m.b, theme.line, 1.2) + line(m.l, h - m.b, w - m.r, h - m.b, theme.line, 1.2);
-	if (opts.zeroLine !== false && ymin < 0) s += line(m.l, Y(0), w - m.r, Y(0), theme.muted, 1, "4 3");
-	for (const se of series) {
-		const pts = se.xs.map((x, i) => `${X(x).toFixed(1)},${Y(se.ys[i]).toFixed(1)}`);
-		if (opts.fillArea) s += `<polygon points="${X(se.xs[0]).toFixed(1)},${Y(0).toFixed(1)} ${pts.join(" ")} ${X(se.xs[se.xs.length - 1]).toFixed(1)},${Y(0).toFixed(1)}" fill="${se.color}" opacity="0.14"/>`;
-		if (se.points) {
-			se.xs.forEach((x, i) => {
-				const px = X(x), py = Y(se.ys[i]);
-				s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${se.r ?? 4}" fill="${se.color}" stroke="${theme.bg}" stroke-width="1.2"/>`;
-				const lb = se.labels?.[i];
-				const right = !!lb && px > w - m.r - lb.length * 6;
-				if (lb) s += text$1(px + (right ? -1 : 1) * ((se.r ?? 4) + 4), py - 4, lb, {
-					size: 10,
-					fill: se.color,
-					weight: 600,
-					halo: theme.bg,
-					anchor: right ? "end" : "start"
-				});
-			});
-			continue;
-		}
-		s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ""}/>`;
-	}
-	s += text$1((m.l + w - m.r) / 2, h - 6, xLabel, {
-		size: 11,
-		fill: theme.muted,
-		anchor: "middle"
-	});
-	s += text$1(13, (m.t + h - m.b) / 2, yLabel, {
-		size: 11,
-		fill: theme.muted,
-		anchor: "middle",
-		rotate: -90
-	});
-	if (opts.title) s += text$1(m.l, 20, opts.title, {
-		size: 12.5,
-		fill: theme.ink,
-		weight: 600
-	});
-	if (series.length > 1) {
-		let lx = w - m.r - 4;
-		for (const se of [...series].reverse()) {
-			const tw = se.name.length * 6 + 26;
-			lx -= tw;
-			s += (se.points ? `<circle cx="${lx + 8}" cy="16" r="${se.r ?? 4}" fill="${se.color}"/>` : line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash)) + text$1(lx + 20, 20, se.name, {
-				size: 10.5,
-				fill: theme.muted
-			});
-		}
-	}
-	return svgWrap(w, h, s, theme.bg);
-}
-function polyline(pts, stroke, w = 2, dash) {
-	return `<polyline points="${pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 }
 // src/draw/pile3d.ts
 var VIEWS_3D = [
@@ -36325,6 +37602,336 @@ function buildWallReport(res, fmt, info) {
 		info,
 		blocks: d.blocks,
 		footer: `TerraStruct · ${res.inp.name}`
+	};
+}
+// src/report/slopeReport.ts
+function slopeBlocks(inp, res, fmt, d) {
+	const u = fmt.u;
+	const n = fmt.n;
+	const f = fmt.d;
+	const th = LIGHT;
+	const mLabel = SLOPE_METHODS.find((m) => m.id === inp.search.method)?.short ?? inp.search.method;
+	const deg = (r) => r * 180 / Math.PI;
+	d.h1("Generalidades");
+	d.h2("Objeto y alcance");
+	d.p(`Esta memoria presenta el análisis de estabilidad del talud «${inp.name}» por equilibrio límite, con superficies de falla circulares y el método de las dovelas. Para cada caso de carga se busca la superficie de menor factor de seguridad con el método de ${mLabel} y, sobre ella, se calculan además los factores de seguridad de Fellenius, Bishop simplificado, Janbu simplificado y Spencer. El factor de seguridad se compara con el mínimo exigido en cada caso.`, { align: "justify" });
+	d.h2("Normas y referencias");
+	d.bullets([
+		"Duncan, J. M., Wright, S. G. y Brandon, T. L. (2014). Soil Strength and Slope Stability, 2.ª ed. Wiley.",
+		"USACE EM 1110-2-1902 (2003). Slope Stability. Factores de seguridad mínimos de referencia: 1.5 a largo plazo con flujo establecido, 1.3 al final de la construcción.",
+		"Bishop, A. W. (1955). The use of the slip circle in the stability analysis of slopes. Géotechnique 5(1).",
+		"Janbu, N. (1973). Slope stability computations. Embankment-Dam Engineering, Casagrande Volume.",
+		"Spencer, E. (1967). A method of analysis of the stability of embankments assuming parallel inter-slice forces. Géotechnique 17(1).",
+		"Análisis sísmico pseudoestático (Terzaghi, 1950; Kramer, 1996): fuerzas kh·W y kv·W aplicadas en el centro de gravedad de cada dovela."
+	]);
+	d.h2("Hipótesis de cálculo");
+	d.bullets([
+		"Problema plano (deformación plana), por metro de ancho del talud. Suelo rígido-plástico con criterio de Mohr–Coulomb τ = c′ + (σ − u)·tanφ′; con φ = 0, c es la resistencia no drenada su.",
+		"Superficies de falla circulares. La masa deslizante se divide en dovelas verticales de igual ancho; las propiedades de la base son las del estrato en el centro de la base.",
+		"El factor de seguridad es el mismo en toda la superficie: F = resistencia al corte disponible / resistencia movilizada.",
+		"La presión de poros en la base es u = γw·hw, con hw la altura vertical del nivel freático (línea piezométrica) sobre el centro de la base. Bajo el nivel freático se usa γsat; sobre él, γ. El agua libre sobre la superficie se considera como carga vertical.",
+		"Las sobrecargas son verticales y uniformes sobre la superficie. En los casos sísmicos, kh·W actúa horizontalmente hacia el pie del talud en el centro de gravedad de cada dovela y kv·W verticalmente (positivo hacia arriba).",
+		"La superficie no puede penetrar los estratos marcados como impenetrables. Se descartan las superficies con masa deslizante de profundidad menor que la mínima indicada."
+	]);
+	d.h2("Convención de signos y unidades");
+	d.p(`Unidades: ${fmt.sys === "SI" ? "kN, m, kPa, kN/m³" : "tonf, m, tonf/m², tonf/m³"}; fuerzas por metro de ancho. x horizontal, y = cota. α es la inclinación de la base de la dovela respecto de la horizontal, positiva en las dovelas del lado de la cresta (donde la base desciende en el sentido del movimiento). γw = ${f(GAMMA_W, 2)} kN/m³.`);
+	d.h1("Datos de entrada");
+	d.h2("Geometría del terreno");
+	d.table([
+		"Punto",
+		`x (${fmt.l("len")})`,
+		`y (${fmt.l("len")})`
+	], inp.surface.map((q, i) => [
+		String(i + 1),
+		n("len", q.x, 2),
+		n("len", q.y, 2)
+	]), {
+		align: [
+			"c",
+			"r",
+			"r"
+		],
+		widths: [
+			4,
+			8,
+			8
+		],
+		caption: "Tabla. Puntos de la superficie del terreno"
+	});
+	d.h2("Estratos");
+	d.table([
+		"Estrato",
+		`γ (${fmt.l("uw")})`,
+		`γsat (${fmt.l("uw")})`,
+		`c′ (${fmt.l("press")})`,
+		"φ′ (°)",
+		"Contorno inferior"
+	], inp.layers.map((l, k) => [
+		l.name + (l.bedrock ? " (impenetrable)" : ""),
+		n("uw", l.gamma, 1),
+		n("uw", l.gammaSat, 1),
+		n("press", l.c, 1),
+		f(l.phi, 1),
+		k < inp.layers.length - 1 ? l.bottom.map((q) => `(${f(q.x, 1)}; ${f(q.y, 1)})`).join(" ") : "se prolonga hacia abajo"
+	]), {
+		align: [
+			"l",
+			"r",
+			"r",
+			"r",
+			"r",
+			"l"
+		],
+		small: true,
+		caption: "Tabla. Propiedades de los estratos (de arriba hacia abajo)"
+	});
+	d.h2("Nivel freático y sobrecargas");
+	if (inp.water.on && inp.water.pts.length) d.p(`Línea piezométrica: ${inp.water.pts.map((q) => `(${f(q.x, 2)}; ${f(q.y, 2)})`).join(", ")} m.`);
+	else d.p("No se considera nivel freático (suelo sin presión de poros).");
+	if (inp.loads.length) d.table([
+		"Sobrecarga",
+		`x1 (${fmt.l("len")})`,
+		`x2 (${fmt.l("len")})`,
+		`q (${fmt.l("press")})`
+	], inp.loads.map((q, i) => [
+		String(i + 1),
+		n("len", q.x1, 2),
+		n("len", q.x2, 2),
+		n("press", q.q, 1)
+	]), {
+		align: [
+			"c",
+			"r",
+			"r",
+			"r"
+		],
+		caption: "Tabla. Sobrecargas verticales"
+	});
+	else d.p("Sin sobrecargas en la superficie.");
+	d.h2("Casos de carga");
+	d.table([
+		"Caso",
+		"kh",
+		"kv",
+		"Nivel freático",
+		"FS mínimo"
+	], inp.cases.map((c) => [
+		c.name,
+		f(c.kh, 3),
+		f(c.kv, 3),
+		c.water && inp.water.on ? "Sí" : "No",
+		f(c.FSmin, 2)
+	]), {
+		align: [
+			"l",
+			"r",
+			"r",
+			"c",
+			"r"
+		],
+		caption: "Tabla. Casos de carga analizados"
+	});
+	d.h2("Parámetros de la búsqueda");
+	d.kv([
+		["Método de búsqueda", mLabel],
+		["Malla", `${inp.search.nEntry} entradas × ${inp.search.nExit} salidas × ${inp.search.nRadius} radios${inp.search.refine ? ", afinada con búsqueda local" : ""}`],
+		["Zona de entrada", inp.search.auto ? "toda la superficie" : `x = ${f(inp.search.entry.x1, 2)} a ${f(inp.search.entry.x2, 2)} m`],
+		["Zona de salida", inp.search.auto ? "toda la superficie" : `x = ${f(inp.search.exit.x1, 2)} a ${f(inp.search.exit.x2, 2)} m`],
+		["Dovelas por superficie", String(inp.search.nSlices)],
+		["Profundidad mínima de la masa", u("len", inp.search.minDepth, 2)]
+	], 2);
+	d.img(slopeSectionSvg(inp, res, {
+		W: 860,
+		H: 500,
+		theme: th,
+		fmt,
+		caseIdx: 0,
+		showSurfaces: false,
+		showSlices: false,
+		showCritical: false,
+		title: `Sección del talud ${inp.name}`
+	}), "Figura 1. Sección del talud: estratos, nivel freático y sobrecargas.");
+	d.h1("Método de cálculo");
+	d.eq([
+		"Dovela i: ancho b, base de longitud l = b/cosα, peso W (γ o γsat por estrato), carga vertical Q, u en la base; Wv = W·(1 − kv) + Q;  H = kh·W.",
+		"Fellenius:  F = Σ[c′·l + N′·tanφ′] / Σ[Wv·senα + H·(yc − yg)/R],   N′ = Wv·cosα − H·senα − u·l ≥ 0",
+		"Bishop simplificado:  F = Σ{[c′·b + (Wv − u·b)·tanφ′] / mα} / Σ[Wv·senα + H·(yc − yg)/R],   mα = cosα + senα·tanφ′/F  (iterativo)",
+		"Janbu simplificado:  F0 = Σ{[c′·b + (Wv − u·b)·tanφ′] / (cosα·mα)} / Σ[Wv·tanα + H];   F = f0·F0,  f0 = 1 + b1·[d/L − 1.4·(d/L)²]  (b1 = 0.69 c, 0.31 φ, 0.50 c-φ)",
+		"Spencer: Qi = [c′·l + (Wv·cosα − H·senα − u·l)·tanφ′ − F·(Wv·senα + H·cosα)] / [F·cos(α+θ) + tanφ′·sen(α+θ)]",
+		"Spencer: fuerzas ΣQi = 0;  momentos R·ΣQi·cos(α+θ) + ΣH·(yg − yb) = 0;  se busca θ (constante) que da el mismo F en ambas ecuaciones."
+	], "Ecuaciones");
+	d.p("xc, yc y R son el centro y el radio del círculo; yg es la cota del centro de gravedad de la dovela y yb la del centro de su base; d es la profundidad máxima de la superficie bajo la cuerda entrada–salida de longitud L. Fellenius y Bishop satisfacen el equilibrio de momentos respecto del centro del círculo; Janbu, el de fuerzas horizontales; Spencer, ambos.", { align: "justify" });
+	d.h1("Resultados");
+	res.cases.forEach((cr, k) => {
+		d.h2(`Caso ${cr.case.name}`);
+		const c = cr.critical;
+		if (!c) {
+			d.p("No se encontró ninguna superficie de falla válida para este caso.");
+			return;
+		}
+		d.kv([
+			["Centro del círculo crítico", `(${n("len", c.circle.xc, 2)}; ${n("len", c.circle.yc, 2)}) ${fmt.l("len")}`],
+			["Radio R", u("len", c.circle.R, 2)],
+			["Entrada / salida", `x = ${n("len", c.xEntry, 2)} / ${n("len", c.xExit, 2)} ${fmt.l("len")}`],
+			["Peso de la masa deslizante", u("lforce", c.Wtot, 0)],
+			["Profundidad máxima", u("len", c.maxDepth, 2)],
+			["Superficies evaluadas / válidas", `${cr.nTrials} / ${cr.nValid}`]
+		], 2);
+		const fs = c.fs;
+		d.table([
+			"Método",
+			"Equilibrio",
+			"F",
+			"Observación"
+		], [
+			[
+				"Fellenius (ordinario)",
+				"Momentos",
+				f(fs.fellenius, 3),
+				"—"
+			],
+			[
+				"Bishop simplificado",
+				"Momentos",
+				f(fs.bishop, 3),
+				"—"
+			],
+			[
+				"Janbu simplificado",
+				"Fuerzas",
+				f(fs.janbu, 3),
+				`F0 = ${f(fs.janbu0, 3)}, f0 = ${f(fs.f0, 3)}`
+			],
+			[
+				"Spencer",
+				"Fuerzas y momentos",
+				fs.spencer !== null ? f(fs.spencer, 3) : "—",
+				fs.theta !== null ? `θ = ${f(deg(fs.theta), 1)}°` : "sin solución con θ constante"
+			]
+		], {
+			align: [
+				"l",
+				"l",
+				"r",
+				"l"
+			],
+			caption: `Tabla. Factores de seguridad en la superficie crítica (búsqueda con ${mLabel})`
+		});
+		d.img(slopeSectionSvg(inp, res, {
+			W: 860,
+			H: 520,
+			theme: th,
+			fmt,
+			caseIdx: k
+		}), `Figura. ${cr.case.name}: superficies evaluadas (colores según su FS) y superficie crítica con sus dovelas.`);
+		const Fb = fs.bishop;
+		const ld = {
+			kh: cr.case.kh,
+			kv: cr.case.kv
+		};
+		let sNum = 0, sDen = 0;
+		const rows = c.slices.map((s, i) => {
+			const wv = s.W * (1 - ld.kv) + s.Q;
+			const m = mAlpha(s, Fb);
+			const num = (s.c * s.b + Math.max(wv - s.u * s.b, 0) * Math.tan(s.phi)) / m;
+			const den = wv * Math.sin(s.alpha) + ld.kh * s.W * (c.circle.yc - s.yg) / c.circle.R;
+			sNum += num;
+			sDen += den;
+			return [
+				String(i + 1),
+				n("len", s.x, 2),
+				n("len", s.ys - s.yb, 2),
+				f(deg(s.alpha), 1),
+				n("lforce", s.W, 1),
+				n("lforce", s.Q, 1),
+				n("press", s.u, 1),
+				n("press", s.c, 1),
+				f(deg(s.phi), 1),
+				f(m, 3),
+				n("lforce", num, 1),
+				n("lforce", den, 1)
+			];
+		});
+		rows.push([
+			"Σ",
+			"",
+			"",
+			"",
+			n("lforce", c.slices.reduce((a, s) => a + s.W, 0), 1),
+			n("lforce", c.slices.reduce((a, s) => a + s.Q, 0), 1),
+			"",
+			"",
+			"",
+			"",
+			n("lforce", sNum, 1),
+			n("lforce", sDen, 1)
+		]);
+		d.table([
+			"#",
+			`x (${fmt.l("len")})`,
+			`h (${fmt.l("len")})`,
+			"α (°)",
+			`W (${fmt.l("lforce")})`,
+			`Q (${fmt.l("lforce")})`,
+			`u (${fmt.l("press")})`,
+			`c′ (${fmt.l("press")})`,
+			"φ′ (°)",
+			"mα",
+			"Resist.",
+			"Motor"
+		], rows, {
+			align: [
+				"c",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r",
+				"r"
+			],
+			small: true,
+			boldLast: true,
+			caption: `Tabla. Dovelas de la superficie crítica, ancho b = ${n("len", c.slices[0]?.b ?? 0, 3)} ${fmt.l("len")} (Bishop: Resist. = [c′·b + (Wv − u·b)·tanφ′]/mα; Motor = Wv·senα + H·(yc − yg)/R)`
+		});
+		d.p(`Bishop: F = ΣResist. / ΣMotor = ${f(sNum, 1)} / ${f(sDen, 1)} = ${f(sNum / sDen, 3)}${cr.case.FSmin ? ` ${sNum / sDen >= cr.case.FSmin ? "≥" : "<"} FS mínimo ${f(cr.case.FSmin, 2)}` : ""}.`);
+		if (cr.manual) d.p(`Superficie definida por el usuario: centro (${n("len", cr.manual.circle.xc, 2)}; ${n("len", cr.manual.circle.yc, 2)}), R = ${u("len", cr.manual.circle.R, 2)} → F = ${f(cr.manual.F, 3)} (${mLabel}); Fellenius ${f(cr.manual.fs.fellenius, 3)}, Bishop ${f(cr.manual.fs.bishop, 3)}, Janbu ${f(cr.manual.fs.janbu, 3)}${cr.manual.fs.spencer !== null ? `, Spencer ${f(cr.manual.fs.spencer, 3)}` : ""}.`);
+	});
+	d.h1("Resumen de verificaciones");
+	d.status(res.checks.map((c) => ({
+		name: c.name,
+		detail: c.detail,
+		ratio: c.ratio,
+		ok: c.ok,
+		advisory: c.advisory
+	})));
+	d.p(res.ok ? "CONCLUSIÓN: el talud cumple el factor de seguridad mínimo en todos los casos analizados." : "CONCLUSIÓN: el factor de seguridad NO cumple en algún caso; se requiere modificar la geometría (tender el talud, bermas), drenar o reforzar.", { bold: true });
+	if (res.warnings.length) {
+		d.h2("Advertencias");
+		d.bullets(res.warnings);
+	}
+	d.h2("Limitaciones");
+	d.bullets([
+		"Solo se analizan superficies circulares; en suelos con estratos débiles delgados o contactos inclinados pueden ser más críticas superficies no circulares o de bloque.",
+		"La búsqueda es por malla y afinamiento local: no garantiza el mínimo global. Revise que la superficie crítica no quede en los bordes de la zona de búsqueda ni del modelo.",
+		"El análisis pseudoestático no estima desplazamientos; para taludes críticos ante sismo conviene un análisis de desplazamientos (Newmark) o dinámico.",
+		"No se incluyen refuerzos (anclajes, clavos, geosintéticos), grietas de tracción ni presiones de poros por flujo no hidrostático distintas de la línea piezométrica.",
+		"Los parámetros de resistencia deben provenir del estudio geotécnico, con la condición drenada o no drenada que corresponda a cada caso."
+	]);
+}
+function buildSlopeReport(inp, res, fmt, info) {
+	const d = new DocBuilder();
+	slopeBlocks(inp, res, fmt, d);
+	return {
+		title: `Estabilidad del talud ${inp.name}`,
+		subtitle: "Equilibrio límite — Bishop, Janbu, Spencer",
+		info,
+		blocks: d.blocks,
+		footer: `TerraStruct · ${inp.name}`
 	};
 }
 /*! pdfmake v0.3.13, @license MIT, @link http://pdfmake.org */
@@ -104028,6 +105635,9 @@ function reportForFooting(inp, fmt, info) {
 function reportForPile(inp, fmt, info) {
 	return buildPileReport(inp, analyzePile(inp), fmt, info);
 }
+function reportForSlope(inp, fmt, info) {
+	return buildSlopeReport(inp, analyzeSlope(inp), fmt, info);
+}
 function reportForWall(inp, fmt, info) {
 	return buildWallReport(analyzeWall(inp), fmt, info);
 }
@@ -104045,11 +105655,15 @@ function reportForProject(p, fmt) {
 		x,
 		r: analyzePile(x.data)
 	}));
+	const sRes = (p.slopes ?? []).map((x) => ({
+		x,
+		r: analyzeSlope(x.data)
+	}));
 	d.blocks.push({
 		t: "h1",
 		text: "Resumen del proyecto"
 	});
-	d.p(`El proyecto «${p.info.name}» reúne ${fRes.length} fundación(es), ${pRes.length} cabezal(es) con pilotes y ${wRes.length} muro(s) de retención. Cada elemento se presenta a continuación con sus datos, procedimiento de cálculo, resultados y cuadro de armado.`, { align: "justify" });
+	d.p(`El proyecto «${p.info.name}» reúne ${fRes.length} fundación(es), ${pRes.length} cabezal(es) con pilotes, ${wRes.length} muro(s) de retención y ${sRes.length} talud(es). Cada elemento se presenta a continuación con sus datos, procedimiento de cálculo, resultados y cuadro de armado.`, { align: "justify" });
 	d.table([
 		"Elemento",
 		"Tipo",
@@ -104071,6 +105685,12 @@ function reportForProject(p, fmt) {
 		...wRes.map(({ w, r }) => [
 			w.data.name,
 			"Muro de retención",
+			r.ok ? "Cumple" : "No cumple",
+			String(r.checks.filter((c) => !c.ok && !c.advisory).length)
+		]),
+		...sRes.map(({ x, r }) => [
+			x.data.name,
+			"Estabilidad de talud",
 			r.ok ? "Cumple" : "No cumple",
 			String(r.checks.filter((c) => !c.ok && !c.advisory).length)
 		])
@@ -104111,6 +105731,16 @@ function reportForProject(p, fmt) {
 		});
 		const b = new DocBuilder(`M${i + 1}-`);
 		wallBlocksPool(r, fmt, b, `M${i + 1}-`);
+		d.blocks.push(...b.blocks);
+	});
+	sRes.forEach(({ x, r }, i) => {
+		d.pagebreak();
+		d.blocks.push({
+			t: "h1",
+			text: `Estabilidad del talud ${x.data.name}`
+		});
+		const b = new DocBuilder(`T${i + 1}-`);
+		slopeBlocks(x.data, r, fmt, b);
 		d.blocks.push(...b.blocks);
 	});
 	return {
@@ -268130,12 +269760,14 @@ async function makePdfBytes(doc) {
 var KINDS = [
 	"footing",
 	"wall",
-	"pile"
+	"pile",
+	"slope"
 ];
 var KIND_LABEL = {
 	footing: "Fundación (zapata)",
 	wall: "Muro de retención",
-	pile: "Pilotes y cabezal"
+	pile: "Pilotes y cabezal",
+	slope: "Estabilidad de talud"
 };
 function listExamples(kind) {
 	const out = [];
@@ -268156,6 +269788,12 @@ function listExamples(kind) {
 	});
 	if (!kind || kind === "pile") examplePiles().forEach((e, i) => out.push({
 		kind: "pile",
+		index: i,
+		title: e.title,
+		desc: e.desc
+	}));
+	if (!kind || kind === "slope") exampleSlopes().forEach((e, i) => out.push({
+		kind: "slope",
 		index: i,
 		title: e.title,
 		desc: e.desc
@@ -268194,14 +269832,16 @@ function resolveInput(spec) {
 		}));
 		return normalizeWall(deepMerge(base, over));
 	}
+	if (spec.kind === "slope") return normalizeSlope(deepMerge(spec.example !== void 0 ? findExample(exampleSlopes(), spec.example, "slope") : defaultSlope(), over));
 	return normalizePile(deepMerge(spec.example !== void 0 ? findExample(examplePiles(), spec.example, "pile") : defaultPileInput(over?.pile?.kind ?? spec.pile_kind ?? "concrete"), over));
 }
 function normalizeFor(kind, raw) {
-	return kind === "footing" ? normalizeFooting(raw) : kind === "wall" ? normalizeWall(raw) : normalizePile(raw);
+	return kind === "footing" ? normalizeFooting(raw) : kind === "wall" ? normalizeWall(raw) : kind === "slope" ? normalizeSlope(raw) : normalizePile(raw);
 }
 function analyze(kind, inp) {
 	if (kind === "footing") return analyzeFooting(inp);
 	if (kind === "wall") return analyzeWall(inp);
+	if (kind === "slope") return analyzeSlope(inp);
 	return analyzePile(inp);
 }
 var r3 = (v) => isFinite(v) ? Math.round(v * 1e3) / 1e3 : v > 0 ? "inf" : v < 0 ? "-inf" : null;
@@ -268252,6 +269892,15 @@ function summarize(kind, inp, res, units = "SI", withRebar = true) {
 		key["Concreto"] = `${fmt.d(r.concreteVolume, 2)} m³/m`;
 		key["Peso del muro"] = fmt.u("lforce", r.weightWall);
 		if (withRebar) doc = reportForWall(w, fmt, defaultInfo());
+	} else if (kind === "slope") {
+		const r = res;
+		const s = inp;
+		key["Método de búsqueda"] = SLOPE_METHODS.find((m) => m.id === s.search.method)?.short ?? s.search.method;
+		key["Estratos"] = s.layers.map((l) => `${l.name} (c=${l.c} kPa, φ=${l.phi}°)`).join("; ");
+		for (const c of r.cases) {
+			const cr = c.critical;
+			key[`FS ${c.case.name}`] = cr ? `${fmt.d(cr.F, 3)} (mín. ${fmt.d(c.case.FSmin, 2)}) · Fellenius ${fmt.d(cr.fs.fellenius, 3)}, Bishop ${fmt.d(cr.fs.bishop, 3)}, Janbu ${fmt.d(cr.fs.janbu, 3)}, Spencer ${cr.fs.spencer !== null ? fmt.d(cr.fs.spencer, 3) : "—"}; círculo (${fmt.d(cr.circle.xc, 2)}; ${fmt.d(cr.circle.yc, 2)}) R = ${fmt.d(cr.circle.R, 2)} m` : "sin superficie válida";
+		}
 	} else {
 		const r = res;
 		const p = inp;
@@ -268326,7 +269975,7 @@ function safeJson(v, maxArray = 60, maxDepth = 7) {
 function autoDesign(kind, inp) {
 	if (kind === "footing") return autoSizeFooting(inp);
 	if (kind === "pile") return autoSizePile(inp);
-	throw new Error("El dimensionamiento automático está disponible para zapatas (una columna) y pilotes/cabezales. Para muros, ajuste la geometría y vuelva a analizar.");
+	throw new Error("El dimensionamiento automático está disponible para zapatas (una columna) y pilotes/cabezales. Para muros y taludes, ajuste la geometría y vuelva a analizar.");
 }
 var VIEWS = {
 	footing: {
@@ -268357,6 +270006,10 @@ var VIEWS = {
 		stm_y: "Puntales y tirantes en elevación Y",
 		stm_3d: "Modelo de puntales y tirantes en 3D",
 		profile: "Perfil del suelo y pilote"
+	},
+	slope: {
+		section: "Sección con la superficie crítica de cada caso de carga",
+		geometry: "Sección del talud (estratos, nivel freático y sobrecargas)"
 	}
 };
 function drawViews(kind, inp, res, view, units = "SI") {
@@ -268431,6 +270084,23 @@ function drawViews(kind, inp, res, view, units = "SI") {
 			}
 		}
 	}
+	if (kind === "slope") {
+		const s = inp, r = res;
+		if (view === "geometry") return one(slopeSectionSvg(s, r, {
+			fmt,
+			showSurfaces: false,
+			showSlices: false,
+			showCritical: false,
+			title: `Sección del talud ${s.name}`
+		}));
+		return r.cases.map((c, i) => ({
+			title: `${v} — ${c.case.name}`,
+			svg: slopeSectionSvg(s, r, {
+				fmt,
+				caseIdx: i
+			})
+		}));
+	}
 	const p = inp, r = res;
 	switch (view) {
 		case "plan": return one(pilePlanSvg(p, r, {
@@ -268471,6 +270141,7 @@ function elementReport(kind, inp, units, info) {
 	const fmt = makeFmt(units);
 	if (kind === "footing") return reportForFooting(inp, fmt, info);
 	if (kind === "wall") return reportForWall(inp, fmt, info);
+	if (kind === "slope") return reportForSlope(inp, fmt, info);
 	return reportForPile(inp, fmt, info);
 }
 function projectReport(p) {
@@ -268482,7 +270153,7 @@ async function writeOut(path, data) {
 	await writeFile(abs, data);
 	return abs;
 }
-var listKey = (k) => k === "footing" ? "footings" : k === "wall" ? "walls" : "piles";
+var listKey = (k) => k === "footing" ? "footings" : k === "wall" ? "walls" : k === "slope" ? "slopes" : "piles";
 async function loadProjectFile(path, createIfMissing = false) {
 	const abs = resolve(path);
 	if (!existsSync(abs)) {
@@ -268513,6 +270184,12 @@ function projectElements(p) {
 		})),
 		...p.walls.map((x) => ({
 			kind: "wall",
+			id: x.id,
+			name: x.data.name,
+			data: x.data
+		})),
+		...p.slopes.map((x) => ({
+			kind: "slope",
 			id: x.id,
 			name: x.data.name,
 			data: x.data
@@ -268558,13 +270235,13 @@ function setInfo(p, info, units) {
 }
 // mcp/server.ts
 var VERSION = "1.0.0";
-var INSTRUCTIONS = `TerraStruct analiza y diseña fundaciones (zapatas de cualquier forma, ACI 318), pilotes con cabezal y muros de retención, y genera memorias de cálculo en PDF y Word.
+var INSTRUCTIONS = `TerraStruct analiza y diseña fundaciones (zapatas de cualquier forma, ACI 318), pilotes con cabezal y muros de retención, analiza la estabilidad de taludes (equilibrio límite) y genera memorias de cálculo en PDF y Word.
 
 Convenciones (todas las entradas en SI): longitudes en m, fuerzas en kN, momentos en kN·m, presiones en kPa, f'c y fy en MPa, pesos unitarios en kN/m³, ángulos en grados. P positiva = compresión. Mx aumenta la presión hacia +y y My hacia +x. Los muros se calculan por metro lineal.
 El parámetro "units" (SI o TEC = tonf, kgf/cm²) solo cambia cómo se muestran los resultados.
 
 Flujo recomendado:
-1. list_examples / get_input para ver todos los campos de la entrada de un tipo de elemento (footing, wall, pile).
+1. list_examples / get_input para ver todos los campos de la entrada de un tipo de elemento (footing, wall, pile, slope).
 2. analyze con "example" (o los valores por defecto) como base y "input" con solo los campos que cambian. Los objetos se mezclan; los arreglos (columns, combos, layers, vertices…) se reemplazan completos.
 3. auto_design para que el programa dimensione una zapata de una columna o el grupo de pilotes y su cabezal.
 4. draw para ver figuras (planta, cortes, armado, diagramas) y report para la memoria PDF/Word.
@@ -268573,13 +270250,15 @@ Los resultados son una ayuda de cálculo y deben ser revisados por un ingeniero 
 var FIELD_GUIDE = {
 	footing: `Campos principales: name; preset (rect, circle, ngon, L, T, trapezoid, triangle, poly) y presetParams (B, L, D…, m) o vertices [{x,y}] para poly; h (espesor), Df (desplante), cover; fc, fy; barX, barY ('#4'…'#11' en ASTM); topSteel; qa (kPa admisible), mu, adhesion, gammaS, surcharge; fsSliding, fsOverturning; loadMode ('cases' o 'envelope'); columns[]: {id, name, x, y, geom: {shape: rect|circle|ngon|L|T|I|cross|poly, b, h, D, t, tw, rot…}, loads: {D,L,W,E: {P,Vx,Vy,Mx,My}}}; combos[]: {id, name, kind: service|ultimate, D, L, W, E, qaFactor}.`,
 	wall: `Campos principales: name; type (${WALL_TYPES.map((t) => t.id).join(", ")}); H (altura de pantalla), tTop, tBot, Lt (pie), Lh (talón), hb, hbTip, Df; key {enabled, x, b, d}; fill {gamma, gammaSat, phi, beta (talud), q (sobrecarga kPa)}; hw (nivel freático); found {gamma, phi, c, qa, mu, ca, bearingMode: qa|calc}; passive {use, factor, ignoreTop}; theory (rankine|coulomb), delta; seismic {on, kh, kv}; pool {on, hwi, closed}; brace {on, levels[m], base: fixed|pinned, k0, floor} (muros de sótano); mat {fc, fy, cover, barStem, barHeel, barToe…}; factors {fsOT, fsSL, fsOTe, fsSLe…}; cf {s, t…} contrafuertes; gab (gaviones).`,
+	slope: `Campos principales: name; surface [{x,y}] (superficie del terreno de izquierda a derecha, m); layers[] (de arriba hacia abajo): {id, name, gamma, gammaSat (kN/m³), c (kPa; su si phi = 0), phi (°), bottom [{x,y}] (contorno inferior; el último estrato no lo usa), bedrock (impenetrable)}; water {on, pts [{x,y}]} (línea piezométrica); loads[] {x1, x2, q (kPa)}; cases[] {id, name, kh, kv (positivo hacia arriba), FSmin, water}; search {method: bishop|spencer|janbu|fellenius, nEntry, nExit, nRadius, nSlices, minDepth, auto, entry {x1,x2}, exit {x1,x2}, refine}; manual {on, xc, yc, R} (círculo dado).`,
 	pile: `Campos principales: name; pile {kind: concrete|pipe|hpile, shape, D, fc, fy, nBars, bar, L (embebida), Lu, head: fixed|free, nh, yAllow, install: driven|bored, hp (perfil H), t (tubo)}; layout {mode: grid|ring|custom, nx, ny, sx, sy, …}; cap {shape, h, edge, barX, barY, topSteel, fc, fy…}; column {geom, x, y}; moreColumns[] (columnas adicionales con id, name, geom, x, y); geo {mode: static|user, QaC, QaT, FS, Df, layers[]: {name, thk, kind: cohesive|granular|direct|rock, su, phi, gamma, qu, rqd…}, groupEff, liqOn…}; combos[]: {id, name, kind: service|ultimate, qaFactor, P, Vx, Vy, Mx, My, extra?: {idColumna: {P,Vx,Vy,Mx,My}}, eq?}.`
 };
 var kindZ = _enum([
 	"footing",
 	"wall",
-	"pile"
-]).describe("Tipo de elemento: footing (zapata), wall (muro de retención), pile (pilotes y cabezal)");
+	"pile",
+	"slope"
+]).describe("Tipo de elemento: footing (zapata), wall (muro de retención), pile (pilotes y cabezal), slope (estabilidad de talud)");
 var unitsZ = _enum(["SI", "TEC"]).optional().describe("Unidades para mostrar los resultados (SI por defecto)");
 var baseShape = {
 	kind: kindZ,
