@@ -188,6 +188,12 @@ export interface Series {
   ys: number[];
   color: string;
   dash?: string;
+  /** dibuja puntos sueltos (sin unirlos con una línea) */
+  points?: boolean;
+  /** radio de los puntos, px */
+  r?: number;
+  /** rótulo junto a cada punto */
+  labels?: string[];
 }
 
 /** Gráfico de líneas simple con ejes y cuadrícula. */
@@ -226,6 +232,16 @@ export function lineChart(opts: {
     if (opts.fillArea) {
       s += `<polygon points="${X(se.xs[0]).toFixed(1)},${Y(0).toFixed(1)} ${pts.join(' ')} ${X(se.xs[se.xs.length - 1]).toFixed(1)},${Y(0).toFixed(1)}" fill="${se.color}" opacity="0.14"/>`;
     }
+    if (se.points) {
+      se.xs.forEach((x, i) => {
+        const px = X(x), py = Y(se.ys[i]);
+        s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${se.r ?? 4}" fill="${se.color}" stroke="${theme.bg}" stroke-width="1.2"/>`;
+        const lb = se.labels?.[i];
+        const right = !!lb && px > w - m.r - lb.length * 6;
+        if (lb) s += text(px + (right ? -1 : 1) * ((se.r ?? 4) + 4), py - 4, lb, { size: 10, fill: se.color, weight: 600, halo: theme.bg, anchor: right ? 'end' : 'start' });
+      });
+      continue;
+    }
     s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ''}/>`;
   }
   s += text((m.l + w - m.r) / 2, h - 6, xLabel, { size: 11, fill: theme.muted, anchor: 'middle' });
@@ -236,7 +252,7 @@ export function lineChart(opts: {
     for (const se of [...series].reverse()) {
       const tw = se.name.length * 6 + 26;
       lx -= tw;
-      s += line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash) + text(lx + 20, 20, se.name, { size: 10.5, fill: theme.muted });
+      s += (se.points ? `<circle cx="${lx + 8}" cy="16" r="${se.r ?? 4}" fill="${se.color}"/>` : line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash)) + text(lx + 20, 20, se.name, { size: 10.5, fill: theme.muted });
     }
   }
   return svgWrap(w, h, s, theme.bg);

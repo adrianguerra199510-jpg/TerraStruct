@@ -28163,9 +28163,14 @@ function concretePhiMn(p, Pu) {
 		phiPt
 	};
 }
+/** Peralte efectivo para cortante del pilote de concreto, m. */
+function concreteShearDepth(p) {
+	if (p.shape === "circle") return .8 * p.D;
+	return p.D - p.cover - findBar(p.tieBar).db / 1e3 - findBar(p.bar).db / 2e3;
+}
 function concreteShear(p, Vu, Pu) {
 	const bw = p.D;
-	const d = .8 * p.D;
+	const d = concreteShearDepth(p);
 	const Ag = p.shape === "circle" ? Math.PI * p.D ** 2 / 4 : p.D ** 2;
 	const Vc = .17 * (1 + Math.max(Pu, 0) / (14 * Ag * 1e3)) * Math.sqrt(p.fc) * bw * d * 1e3;
 	const Av = 2 * findBar(p.tieBar).area / 1e4;
@@ -28506,6 +28511,42 @@ function groupEfficiency(inp, Dp) {
 	};
 }
 var clamp01 = (v) => Math.min(1, Math.max(0, v));
+/**
+* Longitud del perímetro crítico de punzonamiento de un pilote que queda dentro del cabezal.
+* El perímetro sigue la forma del pilote a d/2 de su cara: circunferencia de diámetro e (pilote circular o tubo)
+* o cuadrado de lado e (pilote cuadrado o perfil H con su ancho equivalente). Se muestrea a lo largo del contorno real.
+*/
+function pilePunchPerimeter(c, e, circ, capPoly, NS = 96) {
+	let inside = 0;
+	for (let k = 0; k < NS; k++) {
+		const t = (k + .5) / NS;
+		let q;
+		if (circ) {
+			const a = 2 * Math.PI * t;
+			q = {
+				x: c.x + e / 2 * Math.cos(a),
+				y: c.y + e / 2 * Math.sin(a)
+			};
+		} else {
+			const u = 4 * t, side = Math.floor(u), r = u - side - .5, h = e / 2;
+			q = side === 0 ? {
+				x: c.x + r * e,
+				y: c.y - h
+			} : side === 1 ? {
+				x: c.x + h,
+				y: c.y + r * e
+			} : side === 2 ? {
+				x: c.x - r * e,
+				y: c.y + h
+			} : {
+				x: c.x - h,
+				y: c.y - r * e
+			};
+		}
+		if (pointInPolygon(q, capPoly)) inside++;
+	}
+	return (circ ? Math.PI * e : 4 * e) * inside / NS;
+}
 function distToEdges(pt, poly) {
 	let m = Infinity;
 	for (let i = 0; i < poly.length; i++) {
@@ -28828,25 +28869,19 @@ function analyzePile(inp) {
 	};
 	for (const u of ultimate) {
 		if (!u.Pu) continue;
-		const c = evalPile(u.Pu.max, u.Mu ?? 0, u.Hpile);
-		if (!worstC || c.ratio > worstC.ratio) worstC = {
-			res: u,
-			Pu: u.Pu.max,
-			Mu: u.Mu ?? 0,
-			ratio: c.ratio,
-			phiMn: c.phiMn,
-			eq: c.eq
-		};
-		if (u.Pu.min < 0) {
-			const t = evalPile(u.Pu.min, u.Mu ?? 0, u.Hpile);
-			if (!worstT || t.ratio > worstT.ratio) worstT = {
+		for (const Pu of u.Pu.min < u.Pu.max - 1e-9 ? [u.Pu.max, u.Pu.min] : [u.Pu.max]) {
+			const c = evalPile(Pu, u.Mu ?? 0, u.Hpile);
+			const w = {
 				res: u,
-				Pu: u.Pu.min,
+				Pu,
 				Mu: u.Mu ?? 0,
-				ratio: t.ratio,
-				phiMn: t.phiMn,
-				eq: t.eq
+				ratio: c.ratio,
+				phiMn: c.phiMn,
+				eq: c.eq
 			};
+			if (Pu >= 0) {
+				if (!worstC || c.ratio > worstC.ratio) worstC = w;
+			} else if (!worstT || c.ratio > worstT.ratio) worstT = w;
 		}
 	}
 	if (worstC) checks.push({
@@ -29279,6 +29314,7 @@ function analyzePile(inp) {
 		ok: q.ok,
 		detail: `${q.combo}: vu = ${q.vu.toFixed(2)} MPa ≤ φvc = ${q.phivc.toFixed(2)} MPa${q.alphaS < 40 ? ` (αs = ${q.alphaS}, perímetro recortado por el borde)` : ""}`
 	});
+	const pileCirc = p.kind === "concrete" && p.shape === "circle" || p.kind === "pipe";
 	const pilePunch = [];
 	for (let i = 0; i < n; i++) {
 		let Ru = 0;
@@ -29302,17 +29338,7 @@ function analyzePile(inp) {
 				y: pts[i].y - e / 2
 			}, capPoly)
 		].filter(Boolean).length;
-		const Pcirc = p.kind === "concrete" && p.shape === "circle" || p.kind === "pipe" ? Math.PI * e : 4 * e;
-		let inside = 0;
-		const NS = 72;
-		for (let k = 0; k < NS; k++) {
-			const a = 2 * Math.PI * (k + .5) / NS;
-			if (pointInPolygon({
-				x: pts[i].x + e / 2 * Math.cos(a),
-				y: pts[i].y + e / 2 * Math.sin(a)
-			}, capPoly)) inside++;
-		}
-		const boE = Pcirc * inside / NS;
+		const boE = pilePunchPerimeter(pts[i], e, pileCirc, capPoly);
 		const alphaS = Math.max(40 - 10 * sideCut, 20);
 		const phivc = PHI_SHEAR * punchingVc(1, alphaS, boE, dAvg, cap.fc, cap.code, cap.lambda).vc;
 		const vu = Ru / (boE * dAvg) / 1e3;
@@ -29416,7 +29442,6 @@ function analyzePile(inp) {
 		if (worstIdx >= 0) {
 			const i = worstIdx;
 			const e = props.Dp + dPull;
-			const circ = p.kind === "concrete" && p.shape === "circle" || p.kind === "pipe";
 			const sideCut = [
 				{
 					x: pts[i].x + e / 2,
@@ -29435,16 +29460,7 @@ function analyzePile(inp) {
 					y: pts[i].y - e / 2
 				}
 			].filter((q) => !pointInPolygon(q, capPoly)).length;
-			let inside = 0;
-			const NS = 72;
-			for (let k = 0; k < NS; k++) {
-				const a = 2 * Math.PI * (k + .5) / NS;
-				if (pointInPolygon({
-					x: pts[i].x + e / 2 * Math.cos(a),
-					y: pts[i].y + e / 2 * Math.sin(a)
-				}, capPoly)) inside++;
-			}
-			const bo = (circ ? Math.PI * e : 4 * e) * inside / NS;
+			const bo = pilePunchPerimeter(pts[i], e, pileCirc, capPoly);
 			const phivc = PHI_SHEAR * punchingVc(1, Math.max(40 - 10 * sideCut, 20), bo, dPull, cap.fc, cap.code, cap.lambda).vc;
 			const vu = Tpile[i] / (bo * dPull) / 1e3;
 			pull = {
@@ -30860,6 +30876,22 @@ function lineChart(opts) {
 	for (const se of series) {
 		const pts = se.xs.map((x, i) => `${X(x).toFixed(1)},${Y(se.ys[i]).toFixed(1)}`);
 		if (opts.fillArea) s += `<polygon points="${X(se.xs[0]).toFixed(1)},${Y(0).toFixed(1)} ${pts.join(" ")} ${X(se.xs[se.xs.length - 1]).toFixed(1)},${Y(0).toFixed(1)}" fill="${se.color}" opacity="0.14"/>`;
+		if (se.points) {
+			se.xs.forEach((x, i) => {
+				const px = X(x), py = Y(se.ys[i]);
+				s += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${se.r ?? 4}" fill="${se.color}" stroke="${theme.bg}" stroke-width="1.2"/>`;
+				const lb = se.labels?.[i];
+				const right = !!lb && px > w - m.r - lb.length * 6;
+				if (lb) s += text$1(px + (right ? -1 : 1) * ((se.r ?? 4) + 4), py - 4, lb, {
+					size: 10,
+					fill: se.color,
+					weight: 600,
+					halo: theme.bg,
+					anchor: right ? "end" : "start"
+				});
+			});
+			continue;
+		}
 		s += `<polyline points="${pts.join(" ")}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ""}/>`;
 	}
 	s += text$1((m.l + w - m.r) / 2, h - 6, xLabel, {
@@ -30883,7 +30915,7 @@ function lineChart(opts) {
 		for (const se of [...series].reverse()) {
 			const tw = se.name.length * 6 + 26;
 			lx -= tw;
-			s += line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash) + text$1(lx + 20, 20, se.name, {
+			s += (se.points ? `<circle cx="${lx + 8}" cy="16" r="${se.r ?? 4}" fill="${se.color}"/>` : line(lx, 16, lx + 16, 16, se.color, 2.4, se.dash)) + text$1(lx + 20, 20, se.name, {
 				size: 10.5,
 				fill: theme.muted
 			});
@@ -32058,6 +32090,20 @@ var pathOf = (res, view) => res.capPoly.map((q) => {
 	const t = view.toSvg(q.x, q.y);
 	return `${t.x.toFixed(1)},${t.y.toFixed(1)}`;
 }).join(" ");
+/** Contorno de la sección del pilote en planta (círculo, cuadrado o rectángulo del perfil H), con los atributos SVG dados. */
+function pileOutline(inp, view, c, attrs) {
+	const p = inp.pile;
+	const q = view.toSvg(c.x, c.y);
+	if (p.kind === "pipe" || p.kind === "concrete" && p.shape === "circle") return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(p.D / 2 * view.s).toFixed(1)}" ${attrs}/>`;
+	let w = p.D, hh = p.D;
+	if (p.kind === "hpile") {
+		const h = hpShape(p.hp);
+		w = (p.axis === "weak" ? h.d : h.bf) * .0254;
+		hh = (p.axis === "weak" ? h.bf : h.d) * .0254;
+	}
+	const W = w * view.s, H = hh * view.s;
+	return `<rect x="${(q.x - W / 2).toFixed(1)}" y="${(q.y - H / 2).toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" ${attrs}/>`;
+}
 function pileGlyph(inp, res, view, c, th, fill) {
 	const p = inp.pile;
 	const s = view.s;
@@ -32155,8 +32201,7 @@ function pileRebarPlanSvg(inp, res, o) {
 	const top = o.layer === "top";
 	let s = `<polygon points="${pathOf(res, view)}" fill="${th.concrete}" fill-opacity="0.35" stroke="${th.concreteStroke}" stroke-width="2" stroke-linejoin="round"/>`;
 	res.pts.forEach((p) => {
-		const q = view.toSvg(p.x, p.y);
-		s += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(res.props.Dp / 2 * view.s).toFixed(1)}" fill="none" stroke="${th.muted}" stroke-dasharray="4 3"/>`;
+		s += pileOutline(inp, view, p, `fill="none" stroke="${th.muted}" stroke-dasharray="4 3"`);
 	});
 	const cv = inp.cap.cover;
 	const f = top ? {
@@ -32443,7 +32488,7 @@ function pileStmPlanSvg(inp, res, o) {
 	}
 	res.pts.forEach((q, i) => {
 		const p = view.toSvg(q.x, q.y);
-		g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(res.props.Dp / 2 * view.s).toFixed(1)}" fill="${th.concrete}" fill-opacity="0.8" stroke="${th.concreteStroke}" stroke-width="1.5"/>`;
+		g += pileOutline(inp, view, q, `fill="${th.concrete}" fill-opacity="0.8" stroke="${th.concreteStroke}" stroke-width="1.5"`);
 		g += text$1(p.x, p.y + 4, String(i + 1), {
 			size: 12,
 			fill: th.ink,
@@ -33100,8 +33145,8 @@ function pileBlocks(inp, res, fmt, d) {
 		d.eq([
 			`φPn,máx = ${p.spiral ? "0.75·0.85" : "0.65·0.80"}·[0.85·f′c·(Ag − Ast) + fy·Ast] = ${n("force", res.conc.phiPnMax, 0)} ${fmt.l("force")}`,
 			`φPt = 0.90·fy·Ast = ${n("force", -res.conc.phiPt, 0)} ${fmt.l("force")} (tracción)`,
-			"Interacción P–M: compatibilidad de deformaciones, εcu = 0.003, bloque de Whitney, φ variable según εt.",
-			"φVn = φ·[0.17·(1 + Nu/14Ag)·√f′c·bw·d + Av·fyt·d/s],  bw = D,  d = 0.8·D"
+			`Interacción P–M (sección ${p.shape === "circle" ? "circular" : "cuadrada"}, ${p.nBars} barras distribuidas en el perímetro): compatibilidad de deformaciones, εcu = 0.003, bloque de Whitney, φ variable según εt.`,
+			`φVn = φ·[0.17·(1 + Nu/14Ag)·√f′c·bw·d + Av·fyt·d/s],  ${p.shape === "circle" ? "bw = D,  d = 0.8·D (sección circular)" : `bw = b = ${u("len", p.D, 3)},  d = b − recubrimiento − estribo − db/2 = ${u("len", concreteShearDepth(p), 3)}`}`
 		], "Resistencias");
 		const cv = concreteCurve(p);
 		const phiC = p.spiral ? .75 : .65;
@@ -33123,15 +33168,26 @@ function pileBlocks(inp, res, fmt, d) {
 			ys: ys.map((v) => +dispF(v)),
 			color: th.concreteStroke
 		}];
-		const pts = res.ultimate.flatMap((s) => s.Pu ? [{
-			P: s.Pu.max,
+		const pts = res.ultimate.flatMap((s) => s.Pu ? (s.Pu.min < s.Pu.max - 1e-9 ? [s.Pu.max, s.Pu.min] : [s.Pu.max]).map((P) => ({
+			P,
 			M: s.Mu ?? 0
-		}] : []);
+		})) : []);
 		if (pts.length) ser.push({
-			name: "Demanda (Pu máx)",
-			xs: pts.map((q) => +dispM(q.M)).concat(+dispM(pts[0].M)),
-			ys: pts.map((q) => +dispF(q.P)).concat(+dispF(pts[0].P)),
-			color: th.bad
+			name: "Demandas (Pu, Mu)",
+			xs: pts.map((q) => +dispM(q.M)),
+			ys: pts.map((q) => +dispF(q.P)),
+			color: th.bad,
+			points: true
+		});
+		const crit = [res.worstC, res.worstT].filter((w) => !!w);
+		if (crit.length) ser.push({
+			name: "Crítica",
+			xs: crit.map((w) => +dispM(w.Mu)),
+			ys: crit.map((w) => +dispF(w.Pu)),
+			color: th.ink,
+			points: true,
+			r: 5.5,
+			labels: crit.map((w) => `${w.res.combo.name} (${f(w.ratio, 2)})`)
 		});
 		d.img(lineChart({
 			w: 640,

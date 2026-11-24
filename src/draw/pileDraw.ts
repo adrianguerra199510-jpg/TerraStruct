@@ -14,6 +14,22 @@ export function pilePlanPoints(inp: PileInput, res: PileResults): Pt[] {
 
 const pathOf = (res: PileResults, view: PlanView) => res.capPoly.map((q) => { const t = view.toSvg(q.x, q.y); return `${t.x.toFixed(1)},${t.y.toFixed(1)}`; }).join(' ');
 
+/** Contorno de la sección del pilote en planta (círculo, cuadrado o rectángulo del perfil H), con los atributos SVG dados. */
+export function pileOutline(inp: PileInput, view: PlanView, c: Pt, attrs: string): string {
+  const p = inp.pile;
+  const q = view.toSvg(c.x, c.y);
+  if (p.kind === 'pipe' || (p.kind === 'concrete' && p.shape === 'circle')) return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${((p.D / 2) * view.s).toFixed(1)}" ${attrs}/>`;
+  let w = p.D, hh = p.D;
+  if (p.kind === 'hpile') {
+    const h = hpShape(p.hp);
+    // eje débil: el alma queda paralela a x; eje fuerte: alma paralela a y (igual que pileGlyph)
+    w = (p.axis === 'weak' ? h.d : h.bf) * 0.0254;
+    hh = (p.axis === 'weak' ? h.bf : h.d) * 0.0254;
+  }
+  const W = w * view.s, H = hh * view.s;
+  return `<rect x="${(q.x - W / 2).toFixed(1)}" y="${(q.y - H / 2).toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" ${attrs}/>`;
+}
+
 function pileGlyph(inp: PileInput, res: PileResults, view: PlanView, c: Pt, th: Theme, fill: string): string {
   const p = inp.pile;
   const s = view.s;
@@ -91,8 +107,7 @@ export function pileRebarPlanSvg(inp: PileInput, res: PileResults, o: { W?: numb
   const top = o.layer === 'top';
   let s = `<polygon points="${pathOf(res, view)}" fill="${th.concrete}" fill-opacity="0.35" stroke="${th.concreteStroke}" stroke-width="2" stroke-linejoin="round"/>`;
   res.pts.forEach((p) => {
-    const q = view.toSvg(p.x, p.y);
-    s += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${((res.props.Dp / 2) * view.s).toFixed(1)}" fill="none" stroke="${th.muted}" stroke-dasharray="4 3"/>`;
+    s += pileOutline(inp, view, p, `fill="none" stroke="${th.muted}" stroke-dasharray="4 3"`);
   });
   const cv = inp.cap.cover;
   const f = top ? { x: res.flexX?.top, y: res.flexY?.top } : { x: res.flexX, y: res.flexY };
@@ -303,7 +318,7 @@ export function pileStmPlanSvg(inp: PileInput, res: PileResults, o: { W?: number
   }
   res.pts.forEach((q, i) => {
     const p = view.toSvg(q.x, q.y);
-    g += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${((res.props.Dp / 2) * view.s).toFixed(1)}" fill="${th.concrete}" fill-opacity="0.8" stroke="${th.concreteStroke}" stroke-width="1.5"/>`;
+    g += pileOutline(inp, view, q, `fill="${th.concrete}" fill-opacity="0.8" stroke="${th.concreteStroke}" stroke-width="1.5"`);
     g += text(p.x, p.y + 4, String(i + 1), { size: 12, fill: th.ink, anchor: 'middle', weight: 700 });
   });
   for (const c of res.cols) {

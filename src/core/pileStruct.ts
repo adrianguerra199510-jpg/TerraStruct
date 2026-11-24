@@ -184,9 +184,16 @@ export function concretePhiMn(p: PileDef, Pu: number): { phiMn: number; phiPnMax
   return { phiMn: best, phiPnMax, phiPt };
 }
 
+/** Peralte efectivo para cortante del pilote de concreto, m. */
+export function concreteShearDepth(p: PileDef): number {
+  if (p.shape === 'circle') return 0.8 * p.D;
+  return p.D - p.cover - findBar(p.tieBar).db / 1000 - findBar(p.bar).db / 2000;
+}
+
 export function concreteShear(p: PileDef, Vu: number, Pu: number): { phiVc: number; phiVs: number; phiVn: number; ratio: number; Av: number; text: string } {
+  // ACI 318 22.5.2.2: sección circular bw = D, d = 0.8·D; sección cuadrada: bw = lado, d = peralte efectivo real
   const bw = p.D;
-  const d = 0.8 * p.D;
+  const d = concreteShearDepth(p);
   const Ag = p.shape === 'circle' ? (Math.PI * p.D ** 2) / 4 : p.D ** 2;
   const Nu = Math.max(Pu, 0);
   const Vc = (0.17 * (1 + Nu / (14 * Ag * 1000)) * Math.sqrt(p.fc) * bw * d) * 1000;

@@ -2,14 +2,14 @@ import { PileInput, capColumns, comboColumnLoads } from '../core/pileTypes';
 import { pileStm3dSvg } from '../draw/pile3d';
 import { PileResults, ComboRes } from '../core/pile';
 import { PILE_KINDS, CAP_SHAPES } from '../core/pileTypes';
-import { concreteCurve, hpShape } from '../core/pileStruct';
+import { concreteCurve, concreteShearDepth, hpShape } from '../core/pileStruct';
 import { COLUMN_SHAPES, columnPoly } from '../core/shapes';
 import { findBar } from '../core/materials';
 import { bbox } from '../core/geometry';
 import { Fmt } from '../core/units';
 import { ProjectInfo } from '../state';
 import { DocBuilder, ReportDoc } from './model';
-import { LIGHT, lineChart } from '../draw/svg';
+import { LIGHT, lineChart, Series } from '../draw/svg';
 import { cabezalDiagram } from '../core/pileDiagram';
 import { pileDiagramSvg, pilePlanSvg, pileRebarPlanSvg, pileSectionSvg, pileStmElevationSvg, pileStmPlanSvg, pileProfileSvg, liquefactionChartSvg, settlementChartSvg } from '../draw/pileDraw';
 
@@ -270,8 +270,8 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
       [
         `φPn,máx = ${p.spiral ? '0.75·0.85' : '0.65·0.80'}·[0.85·f′c·(Ag − Ast) + fy·Ast] = ${n('force', res.conc!.phiPnMax, 0)} ${fmt.l('force')}`,
         `φPt = 0.90·fy·Ast = ${n('force', -res.conc!.phiPt, 0)} ${fmt.l('force')} (tracción)`,
-        'Interacción P–M: compatibilidad de deformaciones, εcu = 0.003, bloque de Whitney, φ variable según εt.',
-        'φVn = φ·[0.17·(1 + Nu/14Ag)·√f′c·bw·d + Av·fyt·d/s],  bw = D,  d = 0.8·D',
+        `Interacción P–M (sección ${p.shape === 'circle' ? 'circular' : 'cuadrada'}, ${p.nBars} barras distribuidas en el perímetro): compatibilidad de deformaciones, εcu = 0.003, bloque de Whitney, φ variable según εt.`,
+        `φVn = φ·[0.17·(1 + Nu/14Ag)·√f′c·bw·d + Av·fyt·d/s],  ${p.shape === 'circle' ? 'bw = D,  d = 0.8·D (sección circular)' : `bw = b = ${u('len', p.D, 3)},  d = b − recubrimiento − estribo − db/2 = ${u('len', concreteShearDepth(p), 3)}`}`,
       ],
       'Resistencias',
     );
@@ -281,9 +281,12 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
     const ys = [res.conc!.phiPt, ...cv.pts.map((q) => Math.min(q.phi * q.Pn, phiC * cv.PnMax)), phiC * cv.PnMax];
     const dispF = (v: number) => fmt.n('force', v, 0);
     const dispM = (v: number) => fmt.n('moment', v, 0);
-    const ser = [{ name: 'φPn–φMn', xs: xs.map((v) => +dispM(v)), ys: ys.map((v) => +dispF(v)), color: th.concreteStroke }];
-    const pts = res.ultimate.flatMap((s) => (s.Pu ? [{ P: s.Pu.max, M: s.Mu ?? 0 }] : []));
-    if (pts.length) ser.push({ name: 'Demanda (Pu máx)', xs: pts.map((q) => +dispM(q.M)).concat(+dispM(pts[0].M)), ys: pts.map((q) => +dispF(q.P)).concat(+dispF(pts[0].P)), color: th.bad });
+    const ser: Series[] = [{ name: 'φPn–φMn', xs: xs.map((v) => +dispM(v)), ys: ys.map((v) => +dispF(v)), color: th.concreteStroke }];
+    // demandas: un punto (Pu, Mu) por cada extremo de la carga axial (Pu máx y Pu mín) de cada combinación última
+    const pts = res.ultimate.flatMap((s) => (s.Pu ? (s.Pu.min < s.Pu.max - 1e-9 ? [s.Pu.max, s.Pu.min] : [s.Pu.max]).map((P) => ({ P, M: s.Mu ?? 0 })) : []));
+    if (pts.length) ser.push({ name: 'Demandas (Pu, Mu)', xs: pts.map((q) => +dispM(q.M)), ys: pts.map((q) => +dispF(q.P)), color: th.bad, points: true });
+    const crit = [res.worstC, res.worstT].filter((w): w is NonNullable<typeof w> => !!w);
+    if (crit.length) ser.push({ name: 'Crítica', xs: crit.map((w) => +dispM(w.Mu)), ys: crit.map((w) => +dispF(w.Pu)), color: th.ink, points: true, r: 5.5, labels: crit.map((w) => `${w.res.combo.name} (${f(w.ratio, 2)})`) });
     d.img(lineChart({ w: 640, h: 360, theme: th, series: ser, xLabel: `φMn (${fmt.l('moment')})`, yLabel: `φPn (${fmt.l('force')})`, title: 'Diagrama de interacción del pilote' }), 'Figura 3. Diagrama de interacción φPn–φMn del pilote.', 0.8);
     if (res.worstC) d.p(`Condición crítica a compresión: ${res.worstC.res.combo.name}, Pu = ${n('force', res.worstC.Pu, 0)} ${fmt.l('force')}, Mu = ${n('moment', res.worstC.Mu, 1)} ${fmt.l('moment')}, φMn(Pu) = ${n('moment', res.worstC.phiMn, 1)} ${fmt.l('moment')} → relación ${f(res.worstC.ratio, 2)}.`);
     if (res.worstT) d.p(`Condición crítica a tracción: ${res.worstT.res.combo.name}, Pu = ${n('force', res.worstT.Pu, 0)} ${fmt.l('force')}, relación ${f(res.worstT.ratio, 2)}.`);

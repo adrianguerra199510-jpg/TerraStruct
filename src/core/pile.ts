@@ -412,6 +412,29 @@ export interface PileResults {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+/**
+ * Longitud del perímetro crítico de punzonamiento de un pilote que queda dentro del cabezal.
+ * El perímetro sigue la forma del pilote a d/2 de su cara: circunferencia de diámetro e (pilote circular o tubo)
+ * o cuadrado de lado e (pilote cuadrado o perfil H con su ancho equivalente). Se muestrea a lo largo del contorno real.
+ */
+export function pilePunchPerimeter(c: Pt, e: number, circ: boolean, capPoly: Pt[], NS = 96): number {
+  let inside = 0;
+  for (let k = 0; k < NS; k++) {
+    const t = (k + 0.5) / NS;
+    let q: Pt;
+    if (circ) {
+      const a = 2 * Math.PI * t;
+      q = { x: c.x + (e / 2) * Math.cos(a), y: c.y + (e / 2) * Math.sin(a) };
+    } else {
+      // recorrido del cuadrado de lado e: 4 lados de igual longitud
+      const u = 4 * t, side = Math.floor(u), r = u - side - 0.5, h = e / 2;
+      q = side === 0 ? { x: c.x + r * e, y: c.y - h } : side === 1 ? { x: c.x + h, y: c.y + r * e } : side === 2 ? { x: c.x - r * e, y: c.y + h } : { x: c.x - h, y: c.y - r * e };
+    }
+    if (pointInPolygon(q, capPoly)) inside++;
+  }
+  return ((circ ? Math.PI * e : 4 * e) * inside) / NS;
+}
+
 function distToEdges(pt: Pt, poly: Pt[]): number {
   let m = Infinity;
   for (let i = 0; i < poly.length; i++) {
@@ -633,11 +656,13 @@ export function analyzePile(inp: PileInput): PileResults {
   };
   for (const u of ultimate) {
     if (!u.Pu) continue;
-    const c = evalPile(u.Pu.max, u.Mu ?? 0, u.Hpile);
-    if (!worstC || c.ratio > worstC.ratio) worstC = { res: u, Pu: u.Pu.max, Mu: u.Mu ?? 0, ratio: c.ratio, phiMn: c.phiMn, eq: c.eq };
-    if (u.Pu.min < 0) {
-      const t = evalPile(u.Pu.min, u.Mu ?? 0, u.Hpile);
-      if (!worstT || t.ratio > worstT.ratio) worstT = { res: u, Pu: u.Pu.min, Mu: u.Mu ?? 0, ratio: t.ratio, phiMn: t.phiMn, eq: t.eq };
+    // se revisan los dos extremos de la carga axial del grupo (Pu máx y Pu mín) con el momento de la combinación:
+    // con poca compresión la capacidad a flexión es menor, así que Pu mín puede gobernar aunque sea de compresión
+    for (const Pu of u.Pu.min < u.Pu.max - 1e-9 ? [u.Pu.max, u.Pu.min] : [u.Pu.max]) {
+      const c = evalPile(Pu, u.Mu ?? 0, u.Hpile);
+      const w = { res: u, Pu, Mu: u.Mu ?? 0, ratio: c.ratio, phiMn: c.phiMn, eq: c.eq };
+      if (Pu >= 0) { if (!worstC || c.ratio > worstC.ratio) worstC = w; }
+      else if (!worstT || c.ratio > worstT.ratio) worstT = w;
     }
   }
   if (worstC) checks.push({ name: p.kind === 'concrete' ? 'Pilote · axial + flexión (última)' : 'Pilote · compresión + flexión (última)', ratio: worstC.ratio, ok: worstC.ratio <= 1 + 1e-9, detail: `${worstC.res.combo.name}: Pu = ${worstC.Pu.toFixed(0)} kN, Mu = ${worstC.Mu.toFixed(1)} kN·m` });
@@ -868,6 +893,7 @@ export function analyzePile(inp: PileInput): PileResults {
   for (const q of punches) checks.push({ name: multi ? `Cabezal · punzonamiento de ${q.label}` : 'Cabezal · punzonamiento de la columna', ratio: q.ratio, ok: q.ok, detail: `${q.combo}: vu = ${q.vu.toFixed(2)} MPa ≤ φvc = ${q.phivc.toFixed(2)} MPa${q.alphaS < 40 ? ` (αs = ${q.alphaS}, perímetro recortado por el borde)` : ''}` });
 
   // punzonamiento por pilote
+  const pileCirc = (p.kind === 'concrete' && p.shape === 'circle') || p.kind === 'pipe';
   const pilePunch: PilePunch[] = [];
   for (let i = 0; i < n; i++) {
     let Ru = 0;
@@ -876,16 +902,8 @@ export function analyzePile(inp: PileInput): PileResults {
     const sideCut = [
       !pointInPolygon({ x: pts[i].x + e / 2, y: pts[i].y }, capPoly), !pointInPolygon({ x: pts[i].x - e / 2, y: pts[i].y }, capPoly), !pointInPolygon({ x: pts[i].x, y: pts[i].y + e / 2 }, capPoly), !pointInPolygon({ x: pts[i].x, y: pts[i].y - e / 2 }, capPoly),
     ].filter(Boolean).length;
-    // longitud efectiva dentro del cabezal (muestreo del contorno circular o cuadrado equivalente)
-    const Pcirc = p.kind === 'concrete' && p.shape === 'circle' || p.kind === 'pipe' ? Math.PI * e : 4 * e;
-    let inside = 0;
-    const NS = 72;
-    for (let k = 0; k < NS; k++) {
-      const a = (2 * Math.PI * (k + 0.5)) / NS;
-      const q = { x: pts[i].x + (e / 2) * Math.cos(a), y: pts[i].y + (e / 2) * Math.sin(a) };
-      if (pointInPolygon(q, capPoly)) inside++;
-    }
-    const boE = (Pcirc * inside) / NS;
+    // longitud efectiva dentro del cabezal (contorno circular o cuadrado según la sección del pilote)
+    const boE = pilePunchPerimeter(pts[i], e, pileCirc, capPoly);
     const alphaS = Math.max(40 - 10 * sideCut, 20);
     const vcs = punchingVc(1, alphaS, boE, dAvg, cap.fc, cap.code, cap.lambda);
     const phivc = PHI_SHEAR * vcs.vc;
@@ -946,16 +964,8 @@ export function analyzePile(inp: PileInput): PileResults {
     if (worstIdx >= 0) {
       const i = worstIdx;
       const e = props.Dp + dPull;
-      const circ = (p.kind === 'concrete' && p.shape === 'circle') || p.kind === 'pipe';
       const sideCut = [{ x: pts[i].x + e / 2, y: pts[i].y }, { x: pts[i].x - e / 2, y: pts[i].y }, { x: pts[i].x, y: pts[i].y + e / 2 }, { x: pts[i].x, y: pts[i].y - e / 2 }].filter((q) => !pointInPolygon(q, capPoly)).length;
-      let inside = 0;
-      const NS = 72;
-      for (let k = 0; k < NS; k++) {
-        const a = (2 * Math.PI * (k + 0.5)) / NS;
-        const q = { x: pts[i].x + (e / 2) * Math.cos(a), y: pts[i].y + (e / 2) * Math.sin(a) };
-        if (pointInPolygon(q, capPoly)) inside++;
-      }
-      const bo = ((circ ? Math.PI * e : 4 * e) * inside) / NS;
+      const bo = pilePunchPerimeter(pts[i], e, pileCirc, capPoly);
       const alphaS = Math.max(40 - 10 * sideCut, 20);
       const vcs = punchingVc(1, alphaS, bo, dPull, cap.fc, cap.code, cap.lambda);
       const phivc = PHI_SHEAR * vcs.vc;
