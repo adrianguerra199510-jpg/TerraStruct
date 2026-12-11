@@ -1,0 +1,36 @@
+name: Release Windows
+
+# Compila TerraStruct para Windows y publica el ZIP como Release.
+# Se ejecuta al subir una etiqueta v* o a mano (Actions → Release Windows → Run workflow).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta del Release (p. ej. v1.0.0-win-20261211)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run dist:win
+      - name: Publicar Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "TerraStruct $TAG" --notes "Compilado en Windows desde $GITHUB_SHA. Sin firma de código: Windows puede mostrar un aviso de SmartScreen." --target "$GITHUB_SHA"
+          gh release upload "$TAG" release-electron/TerraStruct-1.0.0-win.zip --clobber
