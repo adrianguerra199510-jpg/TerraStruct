@@ -22942,10 +22942,7 @@ function defaultCombos() {
 		W,
 		E,
 		qaFactor: qaF,
-		...fs ? {
-			fsSliding: fs,
-			fsOverturning: fs
-		} : {}
+		...fs ? { fsSliding: fs } : {}
 	});
 	const u = (id, name, D, L, W, E) => ({
 		id,

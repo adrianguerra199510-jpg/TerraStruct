@@ -57,10 +57,12 @@ describe('TS-P20: volcamiento con columnas en tracción', () => {
     expect(s.Mres).toBeCloseTo(Mres, 1);
     expect(s.Mot).toBeCloseTo(Mot, 1);
     expect(s.FSot).toBeCloseTo(1.055, 2);
-    // FS mínimo 1.0 en las combinaciones 0.6D (como 0.6D ± 0.6W): pasa por poco; rige D + 0.7E (1.89 < 2.0)
-    expect(s.combo.fsOverturning).toBe(1);
-    const ot = r.checks.find((c) => /volcamiento/i.test(c.name))!;
-    expect(ot.detail).toMatch(/^D \+ 0\.7E: FS = 1\.89/);
+    // El volcamiento exige FS 2.0 también en 0.6D ± 0.7E (el deslizamiento conserva 1.0)
+    expect(s.combo.fsOverturning).toBeUndefined();
+    expect(s.combo.fsSliding).toBe(1);
+    const row = r.checks.find((c) => /volcamiento/i.test(c.name))!;
+    expect(row.ok).toBe(false);
+    const ot = row;
     expect(ot.ok).toBe(false);
   });
 

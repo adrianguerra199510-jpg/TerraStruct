@@ -115,7 +115,7 @@ export function defaultColumn(id: string, name: string, x = 0, y = 0, shape: Col
 }
 
 export function defaultCombos(): LoadCombo[] {
-  const s = (id: string, name: string, D: number, L: number, W: number, E: number, qaF: number, fs?: number): LoadCombo => ({ id, name, kind: 'service', D, L, W, E, qaFactor: qaF, ...(fs ? { fsSliding: fs, fsOverturning: fs } : {}) });
+  const s = (id: string, name: string, D: number, L: number, W: number, E: number, qaF: number, fs?: number): LoadCombo => ({ id, name, kind: 'service', D, L, W, E, qaFactor: qaF, ...(fs ? { fsSliding: fs } : {}) });
   const u = (id: string, name: string, D: number, L: number, W: number, E: number): LoadCombo => ({ id, name, kind: 'ultimate', D, L, W, E, qaFactor: 1 });
   return [
     s('S1', 'D', 1, 0, 0, 0, 1),
@@ -139,7 +139,7 @@ export function defaultCombos(): LoadCombo[] {
     s('S10', '0.6D − 0.6W', 0.6, 0, -0.6, 0, 1.33, 1),
     s('S11', 'D + 0.75L − 0.45W', 1, 0.75, -0.45, 0, 1.33),
     // ASD de estabilidad con sismo (ASCE 7-16 §2.4.1, comb. 8): 0.6D ± 0.7E. Como en 0.6D ± 0.6W, el factor 0.6 sobre toda
-    // la carga muerta ya es el margen de seguridad: FS mínimo 1.0 al volcamiento y al deslizamiento.
+    // la carga muerta es el margen al deslizamiento (FS 1.0); el volcamiento exige siempre el FS general (2.0).
     s('S12', '0.6D + 0.7E', 0.6, 0, 0, 0.7, 1.33, 1),
     s('S13', '0.6D − 0.7E', 0.6, 0, 0, -0.7, 1.33, 1),
     u('U9', '1.2D + L − W', 1.2, 1, -1, 0),
