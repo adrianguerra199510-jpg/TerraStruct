@@ -22977,6 +22977,8 @@ function defaultCombos() {
 		s("S9", "D − 0.6W", 1, 0, -.6, 0, 1.33),
 		s("S10", "0.6D − 0.6W", .6, 0, -.6, 0, 1.33, 1),
 		s("S11", "D + 0.75L − 0.45W", 1, .75, -.45, 0, 1.33),
+		s("S12", "0.6D + 0.7E", .6, 0, 0, .7, 1.33, 1),
+		s("S13", "0.6D − 0.7E", .6, 0, 0, -.7, 1.33, 1),
 		u("U9", "1.2D + L − W", 1.2, 1, -1, 0),
 		u("U10", "0.9D − W", .9, 0, -1, 0)
 	];
@@ -23199,6 +23201,12 @@ function analyzeService(inp, poly, combo) {
 		Vy += c.Vy;
 		Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
 		Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
+	}
+	const fD = combo.D > 0 ? combo.D : 1;
+	if (Math.abs(fD - 1) > 1e-9) for (const w of weights) {
+		if (w.name === "Sobrecarga en el terreno") continue;
+		w.W *= fD;
+		w.name = `${w.name} (×${+fD.toFixed(3)})`;
 	}
 	let Wtot = 0;
 	for (const w of weights) {

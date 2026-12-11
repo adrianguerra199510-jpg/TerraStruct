@@ -37,10 +37,31 @@ describe('TS-P20: volcamiento con columnas en tracción', () => {
     const worst = r.service.reduce((a, s) => (s.FSot < a.FSot ? s : a));
     // Antes daba FS = 12.47 (la tracción se restaba del momento resistente).
     expect(worst.FSot).toBeLessThan(2);
-    expect(worst.FSot).toBeGreaterThan(1.5);
+    expect(worst.FSot).toBeGreaterThan(1);
     // FS = Mres / Mot con ambos momentos positivos
     expect(worst.Mres / worst.Mot).toBeCloseTo(worst.FSot, 6);
     expect(r.ok).toBe(false);
+  });
+
+  it('0.6D ± 0.7E está entre las combinaciones por defecto y reduce también el peso propio', () => {
+    const f = tsP20();
+    const r = analyzeFooting(f);
+    const names = r.service.map((s) => s.combo.name);
+    expect(names).toContain('0.6D + 0.7E');
+    expect(names).toContain('0.6D − 0.7E');
+    const s = r.service.find((x) => x.combo.name === '0.6D + 0.7E')!;
+    // A mano alrededor de x = +3.5: W = zapata + relleno + pedestales (×0.6); columnas 0.6·214 ∓ 560
+    const W = 0.6 * (24 * 49 * 0.9 + 17 * 0.6 * (49 - 4 * 0.16) + 24 * 0.6 * 4 * 0.16);
+    const Mres = W * 3.5 + 2 * (0.6 * 214 + 560) * 1.5;
+    const Mot = 2 * (560 - 0.6 * 214) * 5.5 + 4 * 0.7 * 76 * f.Df;
+    expect(s.Mres).toBeCloseTo(Mres, 1);
+    expect(s.Mot).toBeCloseTo(Mot, 1);
+    expect(s.FSot).toBeCloseTo(1.055, 2);
+    // FS mínimo 1.0 en las combinaciones 0.6D (como 0.6D ± 0.6W): pasa por poco; rige D + 0.7E (1.89 < 2.0)
+    expect(s.combo.fsOverturning).toBe(1);
+    const ot = r.checks.find((c) => /volcamiento/i.test(c.name))!;
+    expect(ot.detail).toMatch(/^D \+ 0\.7E: FS = 1\.89/);
+    expect(ot.ok).toBe(false);
   });
 
   it('a mano: en la dirección x el vuelco de D + 0.7E alrededor del borde x = +3.5 m', () => {

@@ -138,6 +138,10 @@ export function defaultCombos(): LoadCombo[] {
     s('S9', 'D − 0.6W', 1, 0, -0.6, 0, 1.33),
     s('S10', '0.6D − 0.6W', 0.6, 0, -0.6, 0, 1.33, 1),
     s('S11', 'D + 0.75L − 0.45W', 1, 0.75, -0.45, 0, 1.33),
+    // ASD de estabilidad con sismo (ASCE 7-16 §2.4.1, comb. 8): 0.6D ± 0.7E. Como en 0.6D ± 0.6W, el factor 0.6 sobre toda
+    // la carga muerta ya es el margen de seguridad: FS mínimo 1.0 al volcamiento y al deslizamiento.
+    s('S12', '0.6D + 0.7E', 0.6, 0, 0, 0.7, 1.33, 1),
+    s('S13', '0.6D − 0.7E', 0.6, 0, 0, -0.7, 1.33, 1),
     u('U9', '1.2D + L − W', 1.2, 1, -1, 0),
     u('U10', '0.9D − W', 0.9, 0, -1, 0),
   ];
@@ -488,6 +492,16 @@ function analyzeService(inp: FootingInput, poly: Poly, combo: LoadCombo): Servic
     Vy += c.Vy;
     Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
     Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
+  }
+  // Las combinaciones ASD de estabilidad (0.6D ± 0.6W, 0.6D ± 0.7E) reducen toda la carga muerta, también
+  // el peso propio de la zapata, de las columnas enterradas y del relleno (ASCE 7-16 §2.4.1); la sobrecarga no.
+  const fD = combo.D > 0 ? combo.D : 1;
+  if (Math.abs(fD - 1) > 1e-9) {
+    for (const w of weights) {
+      if (w.name === 'Sobrecarga en el terreno') continue;
+      w.W *= fD;
+      w.name = `${w.name} (×${+fD.toFixed(3)})`;
+    }
   }
   let Wtot = 0;
   for (const w of weights) {
