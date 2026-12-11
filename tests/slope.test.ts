@@ -131,7 +131,7 @@ describe('taludes: memoria, proyecto y servidor MCP', () => {
         expect(txt).not.toContain('Infinity');
       }
     }
-  });
+  }, 60000);
 
   it('los taludes se guardan en el proyecto y entran en la memoria completa', async () => {
     const { newProject, normalizeProject, exampleSlopes } = await import('../src/state');

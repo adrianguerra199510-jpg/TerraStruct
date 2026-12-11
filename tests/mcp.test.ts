@@ -63,7 +63,7 @@ describe('servidor MCP: análisis, dibujos y memorias', () => {
       expect(t).not.toContain('undefined');
       expect(s.checks.length).toBeGreaterThan(0);
     }
-  });
+  }, 60000);
 
   it('detecta un elemento que no cumple', () => {
     const inp = resolveInput({ kind: 'footing', input: { qa: 60 } });

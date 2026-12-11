@@ -35,7 +35,7 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
   );
   d.h2('Normas y referencias');
   d.bullets([
-    'ACI 318-14 / 318-19: concreto estructural; cap. 13 (cimentaciones sobre pilotes) y cap. 22 (cortante y punzonamiento).',
+    `${inp.cap.code === 'ACI318_19' ? 'ACI 318-19 (cortante con efecto de tamaño)' : 'ACI 318-14 / NSR-10'}: concreto estructural; cap. 13 (cimentaciones sobre pilotes) y cap. 22 (cortante y punzonamiento). Puntales y tirantes: ACI 318-19, cap. 23.`,
     steel ? 'AISC 360: Specification for Structural Steel Buildings, método LRFD (cap. E, F, H).' : 'ACI 318: resistencia de elementos a compresión con flexión (diagrama de interacción por compatibilidad de deformaciones).',
     'API RP 2GEO / Bowles / Das: capacidad de carga axial de pilotes (método α para arcillas, método β / K·tanδ para arenas).',
     'Matlock y Reese (1961): pilotes cargados lateralmente con módulo de reacción creciente linealmente nh.',
@@ -87,6 +87,7 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
       ['f′c / fy del cabezal', `${u('stress', cap.fc, 1)} / ${u('stress', cap.fy, 0)}`],
       ['Recubrimiento / penetración del pilote', `${u('lencm', cap.cover, 1)} / ${u('lencm', cap.embed, 1)}`],
       ['Peso propio del cabezal', u('force', res.Wcap, 1)],
+      ['Peso del relleno sobre el cabezal', u('force', res.Wsoil, 1)],
       ['Separación mínima entre pilotes', `${u('len', res.minSpacing, 2)} (${f(res.minSpacing / res.props.Dp, 1)}·D)`],
     ],
     2,
@@ -194,7 +195,7 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
   d.h1('Reacciones en los pilotes');
   d.eq(
     [
-      'Ptot = P + Wcabezal',
+      'Ptot = P + Wcabezal + Wrelleno   (Wrelleno = γ·(Df − h)·(Acabezal − Acolumnas))',
       'Ri = Ptot/n + a·(xi − x̄) + b·(yi − ȳ)',
       'Σ Ri (xi − x̄) = Qx − Ptot·x̄ ;  Σ Ri (yi − ȳ) = Qy − Ptot·ȳ',
       'Qx = P·xc + My + Vx·h + W·xW ;  Qy = P·yc + Mx + Vy·h + W·yW',
@@ -389,7 +390,7 @@ export function pileBlocks(inp: PileInput, res: PileResults, fmt: Fmt, d: DocBui
   }
   d.table(['Refuerzo', 'd (m)', `Mu (${fmt.l('moment')})`, 'As req (cm²)', 'As mín (cm²)', 'Colocado', 'As prov (cm²)', 'Relación', 'Estado'], rows, { align: ['l', 'r', 'r', 'r', 'r', 'l', 'r', 'r', 'c'], small: true, caption: 'Tabla. Diseño por flexión del cabezal' });
   d.h2('Cortante en una dirección');
-  d.eq(['Vu = Σ Ri · fi  (pilotes más allá de la sección a d de la cara)', 'φVc = 0.75·0.17·λ·√f′c·bw·d  (ACI 318-14)  ó  0.66·λs·λ·ρw^(1/3)·√f′c·bw·d  (ACI 318-19)'], 'Ecuaciones');
+  d.eq(['Vu = Σ Ri · fi  (pilotes más allá de la sección a d de la cara)', inp.cap.code === 'ACI318_19' ? 'φVc = 0.75·min[0.66·λs·λ·ρw^(1/3)·√f′c ; 0.42·λ·√f′c]·bw·d  (ACI 318-19)' : 'φVc = 0.75·0.17·λ·√f′c·bw·d  (ACI 318-14)'], 'Ecuaciones');
   d.table(
     ['Dirección', 'bw (m)', 'd (m)', `Vu (${fmt.l('force')})`, `φVc (${fmt.l('force')})`, 'Relación', 'Estado'],
     ([['X', res.shearX], ['Y', res.shearY]] as const).filter((x) => x[1]).map(([a, s]) => [a, f(s!.bw, 2), f(s!.d, 3), n('force', s!.Vu, 0), n('force', s!.phiVc, 0), f(s!.ratio, 2), s!.ok ? 'Cumple' : 'No cumple']),

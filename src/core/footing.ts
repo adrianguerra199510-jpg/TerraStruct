@@ -14,6 +14,8 @@ import {
 } from './concrete';
 import { Bar, BarSystem, chooseSpacing, Detailing, developmentLength, findBar, GAMMA_CONCRETE, hookDevelopment } from './materials';
 
+import { validateFooting, INPUT_CHECK } from './validate';
+
 export type CaseKey = 'D' | 'L' | 'W' | 'E';
 export const CASE_KEYS: CaseKey[] = ['D', 'L', 'W', 'E'];
 export const CASE_LABEL: Record<CaseKey, string> = { D: 'Muerta (D)', L: 'Viva (L)', W: 'Viento (W)', E: 'Sismo (E)' };
@@ -217,6 +219,9 @@ export interface ServiceResult {
   ratio: number;
   FSsl: number;
   FSot: number;
+  /** momentos estabilizante y de vuelco respecto a la arista que gobierna el volcamiento, kN·m */
+  Mres: number;
+  Mot: number;
   /** FS mínimos aplicados a esta combinación */
   reqSL: number;
   reqOT: number;
@@ -311,7 +316,11 @@ export interface PunchingResult {
 export interface UltimateResult {
   combo: LoadCombo;
   cols: ColumnLoadsResult[];
+  /** carga mayorada de las columnas, kN */
   Pu: number;
+  /** peso propio + relleno (+ sobrecarga) mayorados, repartidos en la planta: kPa y total, kN */
+  wu: number;
+  Wu: number;
   sol: PressureSolution;
   usable: boolean;
   note?: string;
@@ -405,6 +414,50 @@ export function effectiveDepthsTop(inp: FootingInput): { dx: number; dy: number;
 // ---------------------------------------------------------------------------
 // Servicio: presiones, deslizamiento y volcamiento
 // ---------------------------------------------------------------------------
+export interface OverturnResult {
+  FSot: number;
+  tipDir: Pt | null;
+  /** momentos estabilizante y de vuelco en la dirección que gobierna, kN·m */
+  Mres: number;
+  Mot: number;
+}
+
+/** FS al volcamiento: menor Mres/Mot entre las direcciones candidatas, con las tracciones axiales como momento de vuelco. */
+export function overturning(poly: Poly, cols: ColumnLoadsResult[], weights: WeightItem[], Df: number, ecc: Pt | null): OverturnResult {
+  const hull = convexHull(poly);
+  let MoX = 0, MoY = 0;
+  for (const c of cols) {
+    MoX += c.My + c.Vx * Df;
+    MoY += c.Mx + c.Vy * Df;
+  }
+  const dirs: Pt[] = [];
+  const add = (x: number, y: number) => {
+    const m = Math.hypot(x, y);
+    if (m > 1e-12) dirs.push({ x: x / m, y: y / m });
+  };
+  add(MoX, MoY);
+  if (ecc) add(ecc.x, ecc.y);
+  for (let i = 0; i < 16; i++) add(Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8));
+  let best: OverturnResult = { FSot: Infinity, tipDir: null, Mres: 0, Mot: 0 };
+  for (const n of dirs) {
+    const dSup = Math.max(...hull.map((v) => v.x * n.x + v.y * n.y));
+    let Mres = 0, Mot = 0;
+    const put = (m: number) => {
+      if (m >= 0) Mres += m;
+      else Mot -= m;
+    };
+    // fuerza vertical F (positiva hacia abajo) con brazo a respecto a la arista: estabiliza si F > 0, vuelca si F < 0
+    for (const c of cols) put(c.P * (dSup - (c.col.x * n.x + c.col.y * n.y)));
+    for (const w of weights) put(w.W * (dSup - (w.x * n.x + w.y * n.y)));
+    // momentos aplicados y cortantes: vuelcan en el sentido de n
+    for (const c of cols) put(-((c.My + c.Vx * Df) * n.x + (c.Mx + c.Vy * Df) * n.y));
+    if (Mot < 1e-9) continue;
+    const fs = Mres / Mot;
+    if (fs < best.FSot) best = { FSot: fs, tipDir: n, Mres, Mot };
+  }
+  return best;
+}
+
 function analyzeService(inp: FootingInput, poly: Poly, combo: LoadCombo): ServiceResult {
   const pp = polyProps(poly);
   const A = pp.A;
@@ -452,25 +505,12 @@ function analyzeService(inp: FootingInput, poly: Poly, combo: LoadCombo): Servic
   // Deslizamiento
   const FSsl = H < 1e-9 ? Infinity : (inp.mu * Math.max(Ptot, 0) + inp.adhesion * (sol.ok ? sol.contactArea : 0)) / H;
 
-  // Volcamiento: momentos de vuelco (cargas horizontales y momentos aplicados)
-  let MoX = 0, MoY = 0; // en el sentido "presión hacia +x / +y"
-  for (const c of cols) {
-    MoX += c.My + c.Vx * inp.Df;
-    MoY += c.Mx + c.Vy * inp.Df;
-  }
-  const Mo = Math.hypot(MoX, MoY);
-  let FSot = Infinity;
-  let tipDir: Pt | null = null;
-  if (Mo > 1e-9) {
-    const n = { x: MoX / Mo, y: MoY / Mo };
-    tipDir = n;
-    const hull = convexHull(poly);
-    const dSup = Math.max(...hull.map((v) => v.x * n.x + v.y * n.y));
-    let Mres = 0;
-    for (const c of cols) Mres += c.P * (dSup - (c.col.x * n.x + c.col.y * n.y));
-    for (const w of weights) Mres += w.W * (dSup - (w.x * n.x + w.y * n.y));
-    FSot = Mres / Mo;
-  }
+  // Volcamiento alrededor del borde de la zapata (arista de vuelco perpendicular a n).
+  // Momento de vuelco: momentos aplicados y cortantes·Df en el sentido del vuelco, y las cargas axiales de tracción
+  // (levantan la zapata). Momento resistente: pesos y cargas de compresión, y momentos que se oponen al vuelco.
+  // Se evalúan varias direcciones (la de la excentricidad, la de los momentos aplicados y 16 direcciones en planta) y se toma el menor FS.
+  const ot = overturning(poly, cols, weights, inp.Df, Ptot > 0 ? { x: ex, y: ey } : null);
+  const { FSot, tipDir } = ot;
 
   const pressureOk = sol.ok && sol.qmax <= qaAllow + 1e-9;
   const reqSL = combo.fsSliding ?? inp.fsSliding;
@@ -480,7 +520,7 @@ function analyzeService(inp: FootingInput, poly: Poly, combo: LoadCombo): Servic
   return {
     combo, cols, weights, Pcol, Wtot, Ptot, Vx, Vy, H, Qx, Qy, ex, ey, sol, qaAllow,
     ratio: sol.ok ? sol.qmax / qaAllow : Infinity, FSsl, FSot, reqSL, reqOT, pressureOk, slidingOk, overturningOk,
-    ok: pressureOk && slidingOk && overturningOk, tipDir,
+    ok: pressureOk && slidingOk && overturningOk, tipDir, Mres: ot.Mres, Mot: ot.Mot,
   };
 }
 
@@ -497,18 +537,21 @@ interface SectionForce {
 }
 
 function sectionForce(
-  poly: Poly, plane: Plane, loads: ColumnLoadsResult[], dir: 'x' | 'y', pos: number, side: 'izq' | 'der', Df: number,
+  poly: Poly, plane: Plane, loads: ColumnLoadsResult[], dir: 'x' | 'y', pos: number, side: 'izq' | 'der', Df: number, wDown = 0,
 ): SectionForce {
   // parte "izq" = coordenada ≤ pos ; "der" = coordenada ≥ pos
   const sgn = side === 'izq' ? 1 : -1;
   let part: Poly;
   if (dir === 'x') part = side === 'izq' ? clipHalfPlane(poly, -1, 0, pos) : clipHalfPlane(poly, 1, 0, -pos);
   else part = side === 'izq' ? clipHalfPlane(poly, 0, -1, pos) : clipHalfPlane(poly, 0, 1, -pos);
-  const I = integratePlane(part, plane.q0, plane.a, plane.b);
-  const coordSum = dir === 'x' ? I.Qx : I.Qy;
-  // momento de la presión respecto a la línea de corte: ∫ q·(pos − c)·sgn
-  let Mup = sgn * (I.F * pos - coordSum);
-  let Vup = I.F;
+  // la presión del suelo actúa solo en la zona de contacto (q ≥ 0); el peso propio y el relleno, en toda la parte
+  const I = integratePlane(clipHalfPlane(part, plane.a, plane.b, plane.q0), plane.q0, plane.a, plane.b);
+  const Iw = integratePlane(part, wDown, 0, 0);
+  const F = I.F - Iw.F;
+  const coordSum = dir === 'x' ? I.Qx - Iw.Qx : I.Qy - Iw.Qy;
+  // momento de la carga neta respecto a la línea de corte: ∫ (q − w)·(pos − c)·sgn
+  let Mup = sgn * (F * pos - coordSum);
+  let Vup = F;
   let Mdown = 0;
   let hasCols = false;
   for (const c of loads) {
@@ -558,7 +601,9 @@ function analyzePunching(
   // Fuerza neta alrededor del perímetro
   const region = clipByConvex(poly, crit);
   const inside = clipHalfPlane(region, ult.sol.plane.a, ult.sol.plane.b, ult.sol.plane.q0);
-  const Iq = integratePlane(inside, ult.sol.plane.q0, ult.sol.plane.a, ult.sol.plane.b);
+  const Iq0 = integratePlane(inside, ult.sol.plane.q0, ult.sol.plane.a, ult.sol.plane.b);
+  const Iw = integratePlane(region, ult.wu, 0, 0);
+  const Iq = { F: Iq0.F - Iw.F, Qx: Iq0.Qx - Iw.Qx, Qy: Iq0.Qy - Iw.Qy };
   const Vu = cl.P - Iq.F;
   if (Vu <= 0) return { ...empty, Fq: Iq.F, bo, Ac: bo * d, applicable: true };
 
@@ -638,6 +683,7 @@ function analyzePunching(
 // Análisis completo
 // ---------------------------------------------------------------------------
 export function analyzeFooting(inp: FootingInput): FootingResults {
+  const inputErrors = validateFooting(inp);
   const poly = ccw(inp.vertices);
   const pp = polyProps(poly);
   const bb = bbox(poly);
@@ -650,21 +696,27 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
   const ultimateCombos = inp.combos.filter((c) => c.kind === 'ultimate');
   const service = serviceCombos.map((c) => analyzeService(inp, poly, c));
 
-  // --- Últimas: presión neta con cargas mayoradas de las columnas solamente
+  // --- Últimas: presión de contacto con la resultante total mayorada (columnas + peso propio + relleno + sobrecarga).
+  // El peso propio y el relleno se reparten uniformemente en la planta y se restan de la presión al calcular M, V y el punzonamiento.
+  const hSoilU = Math.max(inp.Df - inp.h, 0);
   const ultimate: UltimateResult[] = ultimateCombos.map((combo) => {
     const cols = inp.columns.map((col) => ({ col, ...combineLoad(col, combo, inp.loadMode) }) as ColumnLoadsResult);
-    let Pu = 0, Qx = 0, Qy = 0;
+    const fD = isFinite(combo.D) && combo.D > 0 ? combo.D : 0.9;
+    const fL = isFinite(combo.L) ? Math.max(combo.L, 0) : 0;
+    const wu = fD * (inp.gammaC * inp.h + inp.gammaS * hSoilU) + fL * Math.max(inp.surcharge, 0);
+    const Wu = wu * pp.A;
+    let Pu = 0, Qx = Wu * pp.cx, Qy = Wu * pp.cy;
     for (const c of cols) {
       Pu += c.P;
       Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
       Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
     }
-    const sol = solvePressure(poly, Pu, Qx, Qy);
+    const sol = solvePressure(poly, Pu + Wu, Qx, Qy);
     let note: string | undefined;
     if (!sol.ok) {
-      note = sol.reason === 'fuera' ? 'La resultante cae fuera de la zapata (vuelco).' : sol.reason === 'tension' ? 'Carga neta de tracción (levantamiento).' : 'Sin presión de contacto.';
+      note = sol.reason === 'fuera' ? 'La resultante total mayorada cae fuera de la zapata (vuelco): no se puede verificar el diseño estructural con esta combinación.' : sol.reason === 'tension' ? 'Carga neta mayorada de tracción (levantamiento): la zapata no tiene contacto con el suelo.' : 'Sin presión de contacto.';
     }
-    return { combo, cols, Pu, sol, usable: sol.ok, note };
+    return { combo, cols, Pu, wu, Wu, sol, usable: sol.ok, note };
   });
   for (const u of ultimate) if (!u.usable) warnings.push(`Combinación ${u.combo.name}: ${u.note}`);
 
@@ -727,9 +779,9 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
       for (const p of flexPos) {
         const ch = chordLength(poly, dir, p);
         if (ch < 0.05 * maxChord[dir]) continue;
-        let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df);
+        let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df, u.wu);
         if (sf.hasColumns) {
-          const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'der', inp.Df);
+          const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'der', inp.Df, u.wu);
           if (!alt.hasColumns) sf = alt;
         }
         const Mu = Math.abs(sf.M);
@@ -753,7 +805,7 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
     if (peakU) {
       for (let i = 0; i <= 120; i++) {
         const p = info.lo + ((info.hi - info.lo) * i) / 120;
-        const sfa = sectionForce(poly, peakU.sol.plane, peakU.cols, dir, p, 'izq', inp.Df);
+        const sfa = sectionForce(poly, peakU.sol.plane, peakU.cols, dir, p, 'izq', inp.Df, peakU.wu);
         diagram.pos.push(p);
         diagram.M.push(sfa.M);
         diagram.V.push(sfa.V);
@@ -765,7 +817,7 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
       const pos: number[] = [];
       const M: number[] = [];
       const V: number[] = [];
-      const at = (p: number) => sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df);
+      const at = (p: number) => sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df, u.wu);
       const ends = info.intervals.map(([a, b]) => ({ a, b, fa: at(a), fb: at(b) }));
       for (let i = 0; i <= NP; i++) {
         const p = info.lo + ((info.hi - info.lo) * i) / NP;
@@ -824,9 +876,9 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
         if (p <= info.lo + 1e-6 || p >= info.hi - 1e-6) continue;
         const ch = chordLength(poly, dir, p);
         if (ch < 0.05 * maxChord[dir]) continue;
-        let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df);
+        let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'izq', inp.Df, u.wu);
         if (sf.hasColumns) {
-          const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'der', inp.Df);
+          const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, 'der', inp.Df, u.wu);
           if (!alt.hasColumns) sf = alt;
         }
         const Vu = Math.abs(sf.V);
@@ -860,6 +912,10 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
 
   // --- Resumen
   const checks: FootingResults['checks'] = [];
+  if (inputErrors.length) {
+    checks.push({ name: INPUT_CHECK, ratio: Infinity, ok: false, detail: inputErrors.join(' ') });
+    warnings.unshift(...inputErrors.map((m) => `Dato no válido: ${m}`));
+  }
   const govPressure = service.filter((s) => s.sol.ok).sort((a, b) => b.ratio - a.ratio)[0] ?? null;
   const failedSol = service.find((s) => !s.sol.ok);
   if (failedSol) warnings.push(`Servicio ${failedSol.combo.name}: sin equilibrio de presiones (${failedSol.sol.reason ?? 'inestable'}).`);
@@ -887,6 +943,15 @@ export function analyzeFooting(inp: FootingInput): FootingResults {
   for (const p of punching) {
     if (p.applicable) checks.push({ name: `Punzonamiento ${p.col.name}`, ratio: p.ratio, ok: p.ok, detail: p.comboName });
     if (p.applicable && !p.bearingOk) warnings.push(`${p.col.name}: aplastamiento columna-zapata supera φ·0.85·f′c·A₁; verificar con pedestal o A₂/A₁.`);
+  }
+  // Una combinación sin equilibrio de presiones no se puede verificar: el elemento no puede declararse conforme.
+  const badS = service.filter((s) => !s.sol.ok);
+  if (badS.length) {
+    checks.push({ name: 'Combinaciones de servicio sin equilibrio', ratio: Infinity, ok: false, detail: `${badS.map((s) => s.combo.name).join(', ')}: la resultante cae fuera de la zapata o hay levantamiento total` });
+  }
+  const badU = ultimate.filter((u) => !u.usable);
+  if (badU.length) {
+    checks.push({ name: 'Combinaciones últimas sin verificar', ratio: Infinity, ok: false, detail: `${badU.map((u) => u.combo.name).join(', ')}: sin presión de contacto en equilibrio; el diseño estructural no cubre estas combinaciones` });
   }
   const thicknessOk = dAvg >= 0.15;
   if (!thicknessOk) warnings.push('d < 150 mm: ACI 318 exige al menos 150 mm sobre el refuerzo inferior en zapatas sobre suelo.');

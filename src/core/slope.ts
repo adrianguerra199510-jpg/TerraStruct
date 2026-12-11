@@ -876,10 +876,18 @@ function caseAnalysis(inp: SlopeInput, cs: SlopeCase): CaseResult {
     const ev = evalCircle(md, c, p.xa, p.xb, ld, method, nS, S.minDepth);
     return ev ? { ...p, ...ev } : null;
   };
-  for (let i = 0; i < nE; i++) {
-    const xa = ea + ((eb - ea) * i) / (nE - 1);
-    for (let j = 0; j < nX; j++) {
-      const xb = xa0 + ((xb0 - xa0) * j) / (nX - 1);
+  // malla de entradas y salidas: uniforme y, además, densificada alrededor de los quiebres del terreno (corona y pie),
+  // donde suelen estar las superficies críticas pequeñas que una malla uniforme gruesa no alcanza
+  const dLoc = Math.max(0.25, 0.008 * span);
+  const near = md.surface.slice(1, -1).flatMap((v) => [-4, -2, -1, 0, 1, 2, 4].map((k) => v.x + k * dLoc));
+  const xsOf = (lo: number, hi: number, n: number) => {
+    const u = Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1));
+    const all = [...u, ...near.filter((x) => x > lo + 1e-9 && x < hi - 1e-9)].sort((a, b) => a - b);
+    return all.filter((x, i) => i === 0 || x - all[i - 1] > 0.4 * dLoc);
+  };
+  const xsE = xsOf(ea, eb, nE), xsX = xsOf(xa0, xb0, nX);
+  for (const xa of xsE) {
+    for (const xb of xsX) {
       if (xb - xa < minW) continue;
       for (let k = 0; k < nR; k++) {
         const psi = psiLo + ((psiHi - psiLo) * k) / (nR - 1);
@@ -909,7 +917,15 @@ function caseAnalysis(inp: SlopeInput, cs: SlopeCase): CaseResult {
     return out;
   };
   if (S.refine && trials.length) {
-    for (const s0 of distinct(trials, 4)) {
+    // semillas: las mejores superficies distintas y la mejor de cada zona (entrada o salida cerca de cada quiebre del terreno)
+    const seeds = distinct(trials, 4);
+    for (const v of md.surface.slice(1, -1)) {
+      for (const key of ['xa', 'xb'] as const) {
+        const z = trials.find((t) => Math.abs(t[key] - v.x) < 0.08 * span);
+        if (z && !seeds.includes(z)) seeds.push(z);
+      }
+    }
+    for (const s0 of seeds) {
       let best = s0;
       let st = { xa: Math.max((eb - ea) / (nE - 1), 0.1), xb: Math.max((xb0 - xa0) / (nX - 1), 0.1), psi: (psiHi - psiLo) / (nR - 1) };
       for (let it = 0; it < 14; it++) {
@@ -925,6 +941,27 @@ function caseAnalysis(inp: SlopeInput, cs: SlopeCase): CaseResult {
         if (st.xa < 0.01 && st.xb < 0.01 && st.psi < 0.002) break;
       }
       trials.push(best);
+    }
+    trials.sort((a, b) => a.F - b.F);
+    // afinamiento por zoom: malla local 5×5×5 alrededor de las mejores superficies, con paso decreciente
+    // (más robusto que la búsqueda por patrón cuando el FS varía de forma irregular, como en círculos pequeños del pie)
+    for (const s0 of distinct(trials, 4)) {
+      let best = s0;
+      let st = { xa: Math.max(2 * dLoc, 0.15), xb: Math.max(2 * dLoc, 0.15), psi: 4 * DEG };
+      for (let lv = 0; lv < 4; lv++) {
+        const c0 = best;
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+          if (!i && !j && !k) continue;
+          const p: SurfParams = { xa: c0.xa + i * st.xa, xb: c0.xb + j * st.xb, psi: c0.psi + k * st.psi };
+          if (!inRange(p.xa, p.xb)) continue;
+          const t = tryP(p, gridMethod);
+          if (t && t.F < best.F - 1e-7) best = t;
+        }
+        st = { xa: st.xa / 2.5, xb: st.xb / 2.5, psi: st.psi / 2.5 };
+      }
+      // la malla local se ordena con el método rápido; la superficie final se evalúa con el método elegido
+      const fin = best === s0 ? null : gridMethod === S.method ? best : tryP(best);
+      if (fin) trials.push(fin);
     }
     trials.sort((a, b) => a.F - b.F);
   }
@@ -993,9 +1030,10 @@ function caseAnalysis(inp: SlopeInput, cs: SlopeCase): CaseResult {
     surfaces.push({ circle: cu, pts: null, F: t.F, xa: xUser(md, t.xa), xb: xUser(md, t.xb) });
   }
   surfaces.sort((a, b) => a.F - b.F);
-  const Fgov = Math.min(critical?.F ?? Infinity, manual?.F ?? Infinity);
-  const ratio = isFinite(Fgov) ? cs.FSmin / Fgov : 0;
-  return { case: cs, critical, manual, surfaces, nTrials, nValid, ok: isFinite(Fgov) ? Fgov >= cs.FSmin - 1e-9 : true, ratio };
+  // el estado y la relación D/C del caso son los de la búsqueda automática; la superficie del usuario se verifica aparte
+  const Fa = critical?.F ?? Infinity;
+  const ratio = isFinite(Fa) ? cs.FSmin / Fa : 0;
+  return { case: cs, critical, manual, surfaces, nTrials, nValid, ok: isFinite(Fa) ? Fa >= cs.FSmin - 1e-9 : true, ratio };
 }
 
 /** Descripción corta de una superficie (para verificaciones y resúmenes). */
@@ -1027,6 +1065,7 @@ export function analyzeSlope(inp: SlopeInput): SlopeResults {
       detail: `FS = ${c.F.toFixed(3)} (${label}) ${r.ok ? '≥' : '<'} ${r.case.FSmin.toFixed(2)}${r.case.kh || r.case.kv ? ` · kh = ${r.case.kh}, kv = ${r.case.kv}` : ''}; ${c.kind === 'poly' ? 'superficie no circular; ' : ''}Fellenius ${c.fs.fellenius.toFixed(3)}, Bishop ${c.fs.bishop.toFixed(3)}, Janbu ${c.fs.janbu.toFixed(3)}${sp !== null ? `, Spencer ${sp.toFixed(3)}` : ''}`,
     });
     if (r.manual) {
+      if (r.manual.F < c.F - 5e-4) warnings.push(`${r.case.name}: la superficie del usuario (FS = ${r.manual.F.toFixed(3)}) es más crítica que la hallada por la búsqueda automática (FS = ${c.F.toFixed(3)}); amplíe la búsqueda (más entradas, salidas y radios) o use esa superficie como referencia.`);
       checks.push({ name: `Talud · ${r.case.name} (superficie del usuario)`, ratio: r.case.FSmin / r.manual.F, ok: r.manual.F >= r.case.FSmin - 1e-9, detail: `${surfaceLabel(r.manual)}: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? '≥' : '<'} ${r.case.FSmin.toFixed(2)}` });
     }
     const md = buildModel(inp, r.case.water);

@@ -1,5 +1,6 @@
 // Análisis completo de un muro de retención.
 import { WallInput, isGravity, normalizeWall, canPool, poolClosed, isBraced } from './wallTypes';
+import { validateWall, INPUT_CHECK } from './validate';
 import { findBar } from './materials';
 import { GAMMA_W } from './earth';
 import { WallGeom, buildWallGeom } from './wallGeom';
@@ -45,6 +46,18 @@ const res0h = (g: { hb: number }) => g.hb * 1e4;
 /** Análisis con piscina: se evalúan las condiciones vacía y llena y se combinan las verificaciones. */
 export function analyzeWall(input: WallInput, view: PoolState['id'] = 'llena'): WallResults {
   const inp0 = normalizeWall(input);
+  const errs = validateWall(inp0);
+  const r = analyzeWallStates(inp0, view);
+  if (!errs.length) return r;
+  return {
+    ...r,
+    checks: [{ group: 'Estabilidad', name: INPUT_CHECK, ratio: Infinity, ok: false, detail: errs.join(' ') }, ...r.checks],
+    warnings: [...errs.map((m) => `Dato no válido: ${m}`), ...r.warnings],
+    ok: false,
+  };
+}
+
+function analyzeWallStates(inp0: WallInput, view: PoolState['id']): WallResults {
   if (!inp0.pool.on || !canPool(inp0.type)) return analyzeWallCore({ ...inp0, poolDepth: 0 });
   const hwi = Math.min(Math.max(inp0.pool.hwi, 0.05), inp0.H);
   // Piscina llena sin relleno: se anula el suelo, la sobrecarga y el agua freática detrás del muro

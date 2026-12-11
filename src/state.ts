@@ -188,7 +188,15 @@ function fitCap(i: PileInput): PileInput {
 
 export function examplePiles(): { title: string; desc: string; make: () => PileInput }[] {
   const raw = [
-    { title: 'Cabezal de 4 pilotes de concreto', desc: 'Pilotes preexcavados Ø50 cm de 18 m, columna 50×50 cm con momento sísmico.', make: () => defaultPileInput('concrete') },
+    {
+      title: 'Cabezal de 4 pilotes de concreto',
+      desc: 'Pilotes preexcavados Ø55 cm de 18 m, columna 50×50 cm con momento sísmico y relleno sobre el cabezal.',
+      make: () => {
+        const i = defaultPileInput('concrete');
+        i.pile.D = 0.55;
+        return i;
+      },
+    },
     {
       title: 'Cabezal con pilotes preexcavados en roca (socket)',
       desc: 'Pilotes Ø80 cm con 4 m de empotramiento en roca de qu = 25 MPa.',

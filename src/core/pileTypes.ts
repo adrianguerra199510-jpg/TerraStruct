@@ -115,6 +115,8 @@ export interface PileGeo {
   etaT: number;
   /** profundidad de la base del cabezal, m */
   Df: number;
+  /** peso unitario del suelo sobre el cabezal (entre la cara superior del cabezal y el terreno), kN/m³ */
+  gammaFill: number;
   qbMax: number;
   layers: SoilLayer[];
   /** aplicar eficiencia de grupo (Converse–Labarre) a la compresión */
@@ -330,7 +332,7 @@ export function defaultPileInput(kind: PileKind = 'concrete'): PileInput {
     },
     column: { geom: { ...defaultColumnGeom('rect'), b: 0.5, h: 0.5 }, x: 0, y: 0, name: 'C1' },
     moreColumns: [],
-    geo: { mode: 'static', QaC: 700, QaT: 150, FS: 2.5, FSt: 3, etaT: 0.75, Df: 1.5, qbMax: 5000, layers: defaultLayers(), groupEff: false, socketQbMob: 0.5, neutralFrac: 0.8, sAllow: 0.025, liqOn: false, gwt: 2, amax: 0.25, Mw: 7, fsLiq: 1.1, liqResid: 0 },
+    geo: { mode: 'static', QaC: 700, QaT: 150, FS: 2.5, FSt: 3, etaT: 0.75, Df: 1.5, gammaFill: 18, qbMax: 5000, layers: defaultLayers(), groupEff: false, socketQbMob: 0.5, neutralFrac: 0.8, sAllow: 0.025, liqOn: false, gwt: 2, amax: 0.25, Mw: 7, fsLiq: 1.1, liqResid: 0 },
     combos: defaultCombos(),
   };
 }

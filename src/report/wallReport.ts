@@ -33,7 +33,7 @@ export function wallBlocks(res: WallResults, fmt: Fmt, d: DocBuilder) {
     { align: 'justify' },
   );
   d.h2('Normas y referencias');
-  const refs = ['ACI 318 (diseño de concreto reforzado y concreto simple) y ASCE 7 (combinaciones de carga).', 'Bowles, J.E., Foundation Analysis and Design; Das, B.M., Principles of Foundation Engineering (empuje de tierras, estabilidad y capacidad portante).'];
+  const refs = [`${inp.mat.code === 'ACI318_19' ? 'ACI 318-19 (cortante con efecto de tamaño)' : 'ACI 318-14 / NSR-10'} (diseño de concreto reforzado y concreto simple) y ASCE 7 (combinaciones de carga).`, 'Bowles, J.E., Foundation Analysis and Design; Das, B.M., Principles of Foundation Engineering (empuje de tierras, estabilidad y capacidad portante).'];
   if (isMasonry(inp.type)) refs.push('TMS 402 / ACI 530 (diseño de mampostería).');
   if (inp.seismic.on) refs.push('Okabe (1926), Mononobe y Matsuo (1929); Seed y Whitman (1970): empuje sísmico del suelo.');
   d.bullets(refs);

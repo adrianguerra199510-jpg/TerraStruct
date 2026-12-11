@@ -21412,1102 +21412,6 @@ function hookDevelopment(db_mm, fy, fc, lambda = 1) {
 	const ldh = .24 * fy / (lambda * Math.sqrt(fc)) * db_mm;
 	return Math.max(ldh, 8 * db_mm, 150) / 1e3;
 }
-// src/core/footing.ts
-var CASE_KEYS = [
-	"D",
-	"L",
-	"W",
-	"E"
-];
-var CASE_LABEL = {
-	D: "Muerta (D)",
-	L: "Viva (L)",
-	W: "Viento (W)",
-	E: "Sismo (E)"
-};
-var zeroLoad = () => ({
-	P: 0,
-	Vx: 0,
-	Vy: 0,
-	Mx: 0,
-	My: 0
-});
-function defaultColumn(id, name, x = 0, y = 0, shape = "rect") {
-	return {
-		id,
-		name,
-		geom: defaultColumnGeom(shape),
-		x,
-		y,
-		loads: {
-			D: {
-				P: 600,
-				Vx: 0,
-				Vy: 0,
-				Mx: 0,
-				My: 0
-			},
-			L: {
-				P: 300,
-				Vx: 0,
-				Vy: 0,
-				Mx: 0,
-				My: 0
-			},
-			W: zeroLoad(),
-			E: {
-				P: 0,
-				Vx: 60,
-				Vy: 0,
-				Mx: 0,
-				My: 40
-			}
-		}
-	};
-}
-function defaultCombos$1() {
-	const s = (id, name, D, L, W, E, qaF, fs) => ({
-		id,
-		name,
-		kind: "service",
-		D,
-		L,
-		W,
-		E,
-		qaFactor: qaF,
-		...fs ? {
-			fsSliding: fs,
-			fsOverturning: fs
-		} : {}
-	});
-	const u = (id, name, D, L, W, E) => ({
-		id,
-		name,
-		kind: "ultimate",
-		D,
-		L,
-		W,
-		E,
-		qaFactor: 1
-	});
-	return [
-		s("S1", "D", 1, 0, 0, 0, 1),
-		s("S2", "D + L", 1, 1, 0, 0, 1),
-		s("S3", "D + 0.6W", 1, 0, .6, 0, 1.33),
-		s("S4", "D + 0.7E", 1, 0, 0, .7, 1.33),
-		s("S5", "D − 0.7E", 1, 0, 0, -.7, 1.33),
-		s("S6", "D + 0.75L + 0.525E", 1, .75, 0, .525, 1.33),
-		u("U1", "1.4D", 1.4, 0, 0, 0),
-		u("U2", "1.2D + 1.6L", 1.2, 1.6, 0, 0),
-		u("U3", "1.2D + L + E", 1.2, 1, 0, 1),
-		u("U4", "1.2D + L − E", 1.2, 1, 0, -1),
-		u("U5", "0.9D + E", .9, 0, 0, 1),
-		u("U6", "0.9D − E", .9, 0, 0, -1),
-		u("U7", "1.2D + L + W", 1.2, 1, 1, 0),
-		u("U8", "0.9D + W", .9, 0, 1, 0),
-		s("S7", "0.6D + 0.6W", .6, 0, .6, 0, 1.33, 1),
-		s("S8", "D + 0.75L + 0.45W", 1, .75, .45, 0, 1.33),
-		s("S9", "D − 0.6W", 1, 0, -.6, 0, 1.33),
-		s("S10", "0.6D − 0.6W", .6, 0, -.6, 0, 1.33, 1),
-		s("S11", "D + 0.75L − 0.45W", 1, .75, -.45, 0, 1.33),
-		u("U9", "1.2D + L − W", 1.2, 1, -1, 0),
-		u("U10", "0.9D − W", .9, 0, -1, 0)
-	];
-}
-function defaultFooting() {
-	const presetParams = {
-		...defaultPresetParams(),
-		B: 2.4,
-		L: 2.4
-	};
-	return {
-		name: "Zapata Z-1",
-		preset: "rect",
-		presetParams,
-		vertices: footingPresetPoly("rect", presetParams),
-		h: .6,
-		Df: 1.5,
-		cover: .075,
-		barSystem: "astm",
-		barX: "#6",
-		barY: "#6",
-		lowerLayer: "x",
-		loadMode: "cases",
-		manual: {
-			on: false,
-			sBotX: .2,
-			sBotY: .2,
-			sTopX: .2,
-			sTopY: .2
-		},
-		topSteel: false,
-		barTopX: "#5",
-		barTopY: "#5",
-		fc: 28,
-		fy: 420,
-		lambda: 1,
-		code: "ACI318_14",
-		gammaC: 24,
-		gammaS: 17,
-		surcharge: 0,
-		qa: 200,
-		mu: .45,
-		adhesion: 0,
-		fsSliding: 1.5,
-		fsOverturning: 2,
-		columns: [defaultColumn("c1", "C1")],
-		combos: defaultCombos$1()
-	};
-}
-function combineLoad(col, combo, mode = "cases") {
-	if (mode === "envelope") return {
-		...zeroLoad(),
-		...col.env?.[combo.id] ?? {}
-	};
-	const f = {
-		D: combo.D,
-		L: combo.L,
-		W: combo.W,
-		E: combo.E
-	};
-	const out = zeroLoad();
-	for (const k of CASE_KEYS) {
-		const l = col.loads[k];
-		out.P += f[k] * l.P;
-		out.Vx += f[k] * l.Vx;
-		out.Vy += f[k] * l.Vy;
-		out.Mx += f[k] * l.Mx;
-		out.My += f[k] * l.My;
-	}
-	return out;
-}
-/** Caja de sección crítica de flexión de la columna (cara de la columna; cuadrado equivalente en circulares/regulares). */
-function columnSectionBox(col) {
-	const poly = columnPoly(col.geom, col.x, col.y);
-	const bb = bbox(poly);
-	if (col.geom.shape === "circle" || col.geom.shape === "ngon") {
-		const s = Math.sqrt(polyProps(poly).A);
-		return {
-			xmin: col.x - s / 2,
-			xmax: col.x + s / 2,
-			ymin: col.y - s / 2,
-			ymax: col.y + s / 2
-		};
-	}
-	return bb;
-}
-function barDiameterM(bar) {
-	return bar.db / 1e3;
-}
-function effectiveDepths(inp) {
-	const bx = findBar(inp.barX);
-	const by = findBar(inp.barY);
-	const dbx = barDiameterM(bx);
-	const dby = barDiameterM(by);
-	if (inp.lowerLayer === "x") return {
-		dx: inp.h - inp.cover - dbx / 2,
-		dy: inp.h - inp.cover - dbx - dby / 2,
-		barX: bx,
-		barY: by
-	};
-	return {
-		dy: inp.h - inp.cover - dby / 2,
-		dx: inp.h - inp.cover - dby - dbx / 2,
-		barX: bx,
-		barY: by
-	};
-}
-function effectiveDepthsTop(inp) {
-	const bx = findBar(inp.barTopX);
-	const by = findBar(inp.barTopY);
-	const dbx = barDiameterM(bx);
-	const dby = barDiameterM(by);
-	if (inp.lowerLayer === "x") return {
-		dx: inp.h - inp.cover - dbx / 2,
-		dy: inp.h - inp.cover - dbx - dby / 2,
-		barX: bx,
-		barY: by
-	};
-	return {
-		dy: inp.h - inp.cover - dby / 2,
-		dx: inp.h - inp.cover - dby - dbx / 2,
-		barX: bx,
-		barY: by
-	};
-}
-function analyzeService(inp, poly, combo) {
-	const pp = polyProps(poly);
-	const A = pp.A;
-	const cols = inp.columns.map((col) => {
-		return {
-			col,
-			...combineLoad(col, combo, inp.loadMode)
-		};
-	});
-	const colPolys = inp.columns.map((c) => polyProps(columnPoly(c.geom, c.x, c.y)));
-	const Acol = colPolys.reduce((s, p) => s + p.A, 0);
-	const hSoil = Math.max(inp.Df - inp.h, 0);
-	const weights = [];
-	weights.push({
-		name: "Peso propio de la zapata",
-		W: inp.gammaC * inp.h * A,
-		x: pp.cx,
-		y: pp.cy
-	});
-	const Asoil = Math.max(A - Acol, 0);
-	const sx = pp.Sx - colPolys.reduce((s, p) => s + p.Sx, 0);
-	const sy = pp.Sy - colPolys.reduce((s, p) => s + p.Sy, 0);
-	const csx = Asoil > 1e-9 ? sx / Asoil : pp.cx;
-	const csy = Asoil > 1e-9 ? sy / Asoil : pp.cy;
-	if (hSoil > 0) {
-		weights.push({
-			name: "Relleno sobre la zapata",
-			W: inp.gammaS * hSoil * Asoil,
-			x: csx,
-			y: csy
-		});
-		weights.push({
-			name: "Columnas enterradas",
-			W: inp.gammaC * hSoil * Acol,
-			x: Acol > 0 ? colPolys.reduce((s, p) => s + p.Sx, 0) / Acol : pp.cx,
-			y: Acol > 0 ? colPolys.reduce((s, p) => s + p.Sy, 0) / Acol : pp.cy
-		});
-	}
-	if (inp.surcharge > 0) weights.push({
-		name: "Sobrecarga en el terreno",
-		W: inp.surcharge * Asoil,
-		x: csx,
-		y: csy
-	});
-	let Pcol = 0, Vx = 0, Vy = 0, Qx = 0, Qy = 0;
-	for (const c of cols) {
-		Pcol += c.P;
-		Vx += c.Vx;
-		Vy += c.Vy;
-		Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
-		Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
-	}
-	let Wtot = 0;
-	for (const w of weights) {
-		Wtot += w.W;
-		Qx += w.W * w.x;
-		Qy += w.W * w.y;
-	}
-	const Ptot = Pcol + Wtot;
-	const sol = solvePressure(poly, Ptot, Qx, Qy);
-	const qaAllow = inp.qa * combo.qaFactor;
-	const H = Math.hypot(Vx, Vy);
-	const ex = Ptot > 0 ? Qx / Ptot - pp.cx : 0;
-	const ey = Ptot > 0 ? Qy / Ptot - pp.cy : 0;
-	const FSsl = H < 1e-9 ? Infinity : (inp.mu * Math.max(Ptot, 0) + inp.adhesion * (sol.ok ? sol.contactArea : 0)) / H;
-	let MoX = 0, MoY = 0;
-	for (const c of cols) {
-		MoX += c.My + c.Vx * inp.Df;
-		MoY += c.Mx + c.Vy * inp.Df;
-	}
-	const Mo = Math.hypot(MoX, MoY);
-	let FSot = Infinity;
-	let tipDir = null;
-	if (Mo > 1e-9) {
-		const n = {
-			x: MoX / Mo,
-			y: MoY / Mo
-		};
-		tipDir = n;
-		const hull = convexHull(poly);
-		const dSup = Math.max(...hull.map((v) => v.x * n.x + v.y * n.y));
-		let Mres = 0;
-		for (const c of cols) Mres += c.P * (dSup - (c.col.x * n.x + c.col.y * n.y));
-		for (const w of weights) Mres += w.W * (dSup - (w.x * n.x + w.y * n.y));
-		FSot = Mres / Mo;
-	}
-	const pressureOk = sol.ok && sol.qmax <= qaAllow + 1e-9;
-	const reqSL = combo.fsSliding ?? inp.fsSliding;
-	const reqOT = combo.fsOverturning ?? inp.fsOverturning;
-	const slidingOk = FSsl >= reqSL - 1e-9;
-	const overturningOk = FSot >= reqOT - 1e-9;
-	return {
-		combo,
-		cols,
-		weights,
-		Pcol,
-		Wtot,
-		Ptot,
-		Vx,
-		Vy,
-		H,
-		Qx,
-		Qy,
-		ex,
-		ey,
-		sol,
-		qaAllow,
-		ratio: sol.ok ? sol.qmax / qaAllow : Infinity,
-		FSsl,
-		FSot,
-		reqSL,
-		reqOT,
-		pressureOk,
-		slidingOk,
-		overturningOk,
-		ok: pressureOk && slidingOk && overturningOk,
-		tipDir
-	};
-}
-function sectionForce(poly, plane, loads, dir, pos, side, Df) {
-	const sgn = side === "izq" ? 1 : -1;
-	let part;
-	if (dir === "x") part = side === "izq" ? clipHalfPlane(poly, -1, 0, pos) : clipHalfPlane(poly, 1, 0, -pos);
-	else part = side === "izq" ? clipHalfPlane(poly, 0, -1, pos) : clipHalfPlane(poly, 0, 1, -pos);
-	const I = integratePlane(part, plane.q0, plane.a, plane.b);
-	const coordSum = dir === "x" ? I.Qx : I.Qy;
-	let Mup = sgn * (I.F * pos - coordSum);
-	let Vup = I.F;
-	let Mdown = 0;
-	let hasCols = false;
-	for (const c of loads) {
-		const cc = dir === "x" ? c.col.x : c.col.y;
-		if (!(side === "izq" ? cc <= pos : cc >= pos)) continue;
-		hasCols = true;
-		const mom = dir === "x" ? c.My + c.Vx * Df : c.Mx + c.Vy * Df;
-		Mdown += c.P * sgn * (pos - cc) - sgn * mom;
-		Vup -= c.P;
-	}
-	const bb = bbox(part.length ? part : poly);
-	return {
-		M: Mup - Mdown,
-		V: Vup,
-		chord: chordLength(poly, dir, pos),
-		partMin: dir === "x" ? side === "izq" ? bb.xmin : bb.xmax : side === "izq" ? bb.ymin : bb.ymax,
-		side,
-		hasColumns: hasCols
-	};
-}
-function analyzePunching(inp, poly, ult, col, d) {
-	const cl = ult.cols.find((c) => c.col.id === col.id);
-	const colPoly = columnPoly(col.geom, col.x, col.y);
-	const crit = offsetConvex(ccw(convexHull(colPoly)), d / 2);
-	const per = perimeter(crit);
-	const pieces = samplePolyline(crit, Math.max(per / 800, 1e-4)).filter((p) => pointInPolygon(p, poly));
-	const bo = pieces.reduce((s, p) => s + p.len, 0);
-	const bbCol = bbox(colPoly);
-	const cw = bbCol.xmax - bbCol.xmin;
-	const ch = bbCol.ymax - bbCol.ymin;
-	const beta = Math.max(cw, ch) / Math.max(Math.min(cw, ch), 1e-9);
-	const empty = {
-		col,
-		comboName: ult.combo.name,
-		d,
-		critical: crit,
-		bo,
-		Ac: bo * d,
-		centroid: {
-			x: col.x,
-			y: col.y
-		},
-		alphaS: 40,
-		beta,
-		Pu: cl.P,
-		Fq: 0,
-		Vu: 0,
-		MxU: 0,
-		MyU: 0,
-		gammaVx: 0,
-		gammaVy: 0,
-		vuMax: 0,
-		vuAt: {
-			x: col.x,
-			y: col.y
-		},
-		vc: 0,
-		vcA: 0,
-		vcB: 0,
-		vcC: 0,
-		phiVc: 0,
-		ratio: 0,
-		ok: true,
-		applicable: false,
-		openSides: 0,
-		bearingOk: true,
-		bearingRatio: 0,
-		dowelAs: 0
-	};
-	if (!ult.sol.ok || cl.P <= 0 || bo < .1 * per) return empty;
-	const Iq = integratePlane(clipHalfPlane(clipByConvex(poly, crit), ult.sol.plane.a, ult.sol.plane.b, ult.sol.plane.q0), ult.sol.plane.q0, ult.sol.plane.a, ult.sol.plane.b);
-	const Vu = cl.P - Iq.F;
-	if (Vu <= 0) return {
-		...empty,
-		Fq: Iq.F,
-		bo,
-		Ac: bo * d,
-		applicable: true
-	};
-	const Ac = bo * d;
-	let sx = 0, sy = 0;
-	for (const p of pieces) {
-		sx += p.x * p.len * d;
-		sy += p.y * p.len * d;
-	}
-	const cx = sx / Ac;
-	const cy = sy / Ac;
-	let Ix = 0, Iy = 0, Ixy = 0;
-	for (const p of pieces) {
-		const w = p.len * d;
-		Ix += w * (p.y - cy) ** 2;
-		Iy += w * (p.x - cx) ** 2;
-		Ixy += w * (p.x - cx) * (p.y - cy);
-	}
-	const Mxu = cl.Mx + cl.Vy * inp.Df + cl.P * (col.y - cy) - (Iq.Qy - Iq.F * cy);
-	const Myu = cl.My + cl.Vx * inp.Df + cl.P * (col.x - cx) - (Iq.Qx - Iq.F * cx);
-	const bb = bbox(pieces.map((p) => ({
-		x: p.x,
-		y: p.y
-	})));
-	const bx = bb.xmax - bb.xmin;
-	const by = bb.ymax - bb.ymin;
-	const gv = (b1, b2) => 1 - 1 / (1 + 2 / 3 * Math.sqrt(b1 / Math.max(b2, 1e-9)));
-	const gVx = gv(by, bx);
-	const gVy = gv(bx, by);
-	const M1 = gVx * Mxu;
-	const M2 = gVy * Myu;
-	const det = Ix * Iy - Ixy * Ixy;
-	let a = 0, b = 0;
-	if (Math.abs(det) > 1e-18) {
-		a = (M1 * -Ixy + M2 * Ix) / (-(Ixy * Ixy) + Ix * Iy);
-		b = (M1 * Iy - M2 * Ixy) / (Ix * Iy - Ixy * Ixy);
-	}
-	const v0 = Vu / Ac;
-	let vmax = -Infinity;
-	let vAt = {
-		x: col.x,
-		y: col.y
-	};
-	for (const p of pieces) {
-		const v = v0 + a * (p.x - cx) + b * (p.y - cy);
-		if (v > vmax) {
-			vmax = v;
-			vAt = {
-				x: p.x,
-				y: p.y
-			};
-		}
-	}
-	vmax /= 1e3;
-	let openSides = 0;
-	const cbb = bbCol;
-	const probes = [
-		{
-			x: (cbb.xmin + cbb.xmax) / 2,
-			y: cbb.ymin - d / 2
-		},
-		{
-			x: (cbb.xmin + cbb.xmax) / 2,
-			y: cbb.ymax + d / 2
-		},
-		{
-			x: cbb.xmin - d / 2,
-			y: (cbb.ymin + cbb.ymax) / 2
-		},
-		{
-			x: cbb.xmax + d / 2,
-			y: (cbb.ymin + cbb.ymax) / 2
-		}
-	];
-	for (const pr of probes) if (!pointInPolygon(pr, poly)) openSides++;
-	const alphaS = openSides === 0 ? 40 : openSides === 1 ? 30 : 20;
-	const cap = punchingVc(beta, alphaS, bo, d, inp.fc, inp.code, inp.lambda);
-	const phiVc = PHI_SHEAR * cap.vc;
-	const A1 = polyProps(colPoly).A;
-	const bearing = PHI_BEARING * .85 * inp.fc * A1 * 1e3;
-	const bearingRatio = cl.P / bearing;
-	return {
-		col,
-		comboName: ult.combo.name,
-		d,
-		critical: crit,
-		bo,
-		Ac,
-		centroid: {
-			x: cx,
-			y: cy
-		},
-		alphaS,
-		beta,
-		Pu: cl.P,
-		Fq: Iq.F,
-		Vu,
-		MxU: Mxu,
-		MyU: Myu,
-		gammaVx: gVx,
-		gammaVy: gVy,
-		vuMax: vmax,
-		vuAt: vAt,
-		vc: cap.vc,
-		vcA: cap.vcA,
-		vcB: cap.vcB,
-		vcC: cap.vcC,
-		phiVc,
-		ratio: vmax / phiVc,
-		ok: vmax <= phiVc + 1e-9,
-		applicable: true,
-		openSides,
-		bearingOk: bearingRatio <= 1,
-		bearingRatio,
-		dowelAs: .005 * A1 * 1e4
-	};
-}
-function analyzeFooting(inp) {
-	const poly = ccw(inp.vertices);
-	const pp = polyProps(poly);
-	const bb = bbox(poly);
-	const { dx, dy, barX, barY } = effectiveDepths(inp);
-	const top = effectiveDepthsTop(inp);
-	const dAvg = (dx + dy) / 2;
-	const warnings = [];
-	const serviceCombos = inp.combos.filter((c) => c.kind === "service");
-	const ultimateCombos = inp.combos.filter((c) => c.kind === "ultimate");
-	const service = serviceCombos.map((c) => analyzeService(inp, poly, c));
-	const ultimate = ultimateCombos.map((combo) => {
-		const cols = inp.columns.map((col) => ({
-			col,
-			...combineLoad(col, combo, inp.loadMode)
-		}));
-		let Pu = 0, Qx = 0, Qy = 0;
-		for (const c of cols) {
-			Pu += c.P;
-			Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
-			Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
-		}
-		const sol = solvePressure(poly, Pu, Qx, Qy);
-		let note;
-		if (!sol.ok) note = sol.reason === "fuera" ? "La resultante cae fuera de la zapata (vuelco)." : sol.reason === "tension" ? "Carga neta de tracción (levantamiento)." : "Sin presión de contacto.";
-		return {
-			combo,
-			cols,
-			Pu,
-			sol,
-			usable: sol.ok,
-			note
-		};
-	});
-	for (const u of ultimate) if (!u.usable) warnings.push(`Combinación ${u.combo.name}: ${u.note}`);
-	const boxes = inp.columns.map((c) => columnSectionBox(c));
-	Math.max(bb.xmax - bb.xmin, bb.ymax - bb.ymin);
-	const N = 240;
-	const flex = {
-		x: null,
-		y: null
-	};
-	const flexTop = {
-		x: null,
-		y: null
-	};
-	const hogging = [];
-	const shear = {
-		x: null,
-		y: null
-	};
-	const dirInfo = (dir) => ({
-		d: dir === "x" ? dx : dy,
-		bar: dir === "x" ? barX : barY,
-		lo: dir === "x" ? bb.xmin : bb.ymin,
-		hi: dir === "x" ? bb.xmax : bb.ymax,
-		intervals: boxes.map((b) => dir === "x" ? [b.xmin, b.xmax] : [b.ymin, b.ymax])
-	});
-	const usableU = ultimate.filter((u) => u.usable);
-	const maxChord = {
-		x: 0,
-		y: 0
-	};
-	for (const dir of ["x", "y"]) {
-		const info = dirInfo(dir);
-		for (let i = 1; i < N; i++) maxChord[dir] = Math.max(maxChord[dir], chordLength(poly, dir, info.lo + (info.hi - info.lo) * i / N));
-	}
-	for (const dir of ["x", "y"]) {
-		const info = dirInfo(dir);
-		const dd = info.d;
-		const flexPos = [];
-		for (let i = 1; i < N; i++) {
-			const p = info.lo + (info.hi - info.lo) * i / N;
-			if (info.intervals.some(([a, b]) => p > a + 1e-9 && p < b - 1e-9)) continue;
-			flexPos.push(p);
-		}
-		for (const [a, b] of info.intervals) flexPos.push(a, b);
-		flexPos.sort((p, q) => p - q);
-		const shearPos = [];
-		for (let i = 1; i < N; i++) {
-			const p = info.lo + (info.hi - info.lo) * i / N;
-			if (info.intervals.some(([a, b]) => p > a - dd + 1e-9 && p < b + dd - 1e-9)) continue;
-			shearPos.push(p);
-		}
-		for (const [a, b] of info.intervals) shearPos.push(a - dd, b + dd);
-		let bestSag = null;
-		let bestHog = null;
-		let bestShear = null;
-		const mAbsByCombo = [];
-		const ddT = dir === "x" ? top.dx : top.dy;
-		const barT = dir === "x" ? top.barX : top.barY;
-		for (const u of usableU) {
-			let peak = 0;
-			for (const p of flexPos) {
-				const ch = chordLength(poly, dir, p);
-				if (ch < .05 * maxChord[dir]) continue;
-				let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df);
-				if (sf.hasColumns) {
-					const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, "der", inp.Df);
-					if (!alt.hasColumns) sf = alt;
-				}
-				const Mu = Math.abs(sf.M);
-				peak = Math.max(peak, Mu / ch);
-				const hog = sf.M < 0;
-				const fr = flexureAs(Mu, ch, hog ? ddT : dd, inp.fc, inp.fy);
-				const asPm = isFinite(fr.As) ? fr.As / ch : 1e9;
-				const cur = hog ? bestHog : bestSag;
-				if (!cur || asPm > cur.asPm + 1e-12 || Math.abs(asPm - cur.asPm) < 1e-12 && Mu > cur.Mu) {
-					const nb = {
-						asPm,
-						u,
-						pos: p,
-						sf,
-						Mu
-					};
-					if (hog) bestHog = nb;
-					else bestSag = nb;
-				}
-			}
-			mAbsByCombo.push({
-				u,
-				peak
-			});
-		}
-		const peakU = [...mAbsByCombo].sort((p, q) => q.peak - p.peak)[0]?.u ?? usableU[0];
-		const diagram = {
-			pos: [],
-			M: [],
-			V: [],
-			chord: []
-		};
-		if (peakU) for (let i = 0; i <= 120; i++) {
-			const p = info.lo + (info.hi - info.lo) * i / 120;
-			const sfa = sectionForce(poly, peakU.sol.plane, peakU.cols, dir, p, "izq", inp.Df);
-			diagram.pos.push(p);
-			diagram.M.push(sfa.M);
-			diagram.V.push(sfa.V);
-			diagram.chord.push(sfa.chord);
-		}
-		const diagramAll = usableU.map((u) => {
-			const NP = 160;
-			const pos = [];
-			const M = [];
-			const V = [];
-			const at = (p) => sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df);
-			const ends = info.intervals.map(([a, b]) => ({
-				a,
-				b,
-				fa: at(a),
-				fb: at(b)
-			}));
-			for (let i = 0; i <= NP; i++) {
-				const p = info.lo + (info.hi - info.lo) * i / NP;
-				const inside = ends.find((e) => p > e.a + 1e-9 && p < e.b - 1e-9);
-				pos.push(p);
-				if (inside) {
-					const t = (p - inside.a) / Math.max(inside.b - inside.a, 1e-9);
-					M.push(inside.fa.M + (inside.fb.M - inside.fa.M) * t);
-					V.push(inside.fa.V + (inside.fb.V - inside.fa.V) * t);
-				} else {
-					const r = at(p);
-					M.push(r.M);
-					V.push(r.V);
-				}
-			}
-			return {
-				name: u.combo.name,
-				pos,
-				M,
-				V
-			};
-		});
-		const designDir = (bf, bar, dUse, face) => {
-			if (!peakU) return null;
-			const b0 = bf ?? {
-				asPm: 0,
-				u: peakU,
-				pos: (info.lo + info.hi) / 2,
-				sf: {
-					M: 0,
-					V: 0,
-					chord: maxChord[dir],
-					partMin: info.lo,
-					side: "izq",
-					hasColumns: true
-				},
-				Mu: 0
-			};
-			const ch = b0.sf.chord;
-			const fr = flexureAs(b0.Mu, ch, dUse, inp.fc, inp.fy);
-			const asMin = rhoMinSlab(inp.fy) * 1 * inp.h * 1e4;
-			const asReq = isFinite(fr.As) ? fr.As / ch : Infinity;
-			const asDes = Math.max(isFinite(asReq) ? asReq : 0, asMin);
-			const sMaxF = Math.min(3 * inp.h, .45);
-			let det = chooseSpacing(asDes, bar, sMaxF);
-			if (inp.manual.on) {
-				const mS = face === "inferior" ? dir === "x" ? inp.manual.sBotX : inp.manual.sBotY : dir === "x" ? inp.manual.sTopX : inp.manual.sTopY;
-				det = {
-					text: `${bar.id} @ ${(mS * 100).toFixed(1).replace(/\.0$/, "")} cm`,
-					spacing: mS,
-					asProv: bar.area / mS,
-					ok: mS <= sMaxF + 1e-9,
-					note: mS > sMaxF + 1e-9 ? `Separación mayor que ${(sMaxF * 100).toFixed(0)} cm.` : void 0
-				};
-			}
-			const phiMn = flexureCapacity(det.asProv * ch, ch, dUse, inp.fc, inp.fy);
-			const side = b0.sf.hasColumns ? "int" : b0.sf.side;
-			const ldReq = developmentLength(bar.db, inp.fy, inp.fc, { lambda: inp.lambda });
-			const ldAvail = side === "int" ? Infinity : Math.abs(b0.pos - b0.sf.partMin) - inp.cover;
-			return {
-				dir,
-				d: dUse,
-				bar,
-				comboName: b0.u.combo.name,
-				pos: b0.pos,
-				side,
-				Mu: b0.Mu,
-				face,
-				chord: ch,
-				AsReq: asReq,
-				AsMin: asMin,
-				AsDesign: asDes,
-				det,
-				phiMn,
-				rho: fr.rho,
-				cOverD: fr.cOverD,
-				sectionOk: fr.ok && isFinite(fr.As) && det.asProv + 1e-9 >= asMin && det.ok,
-				ratio: phiMn > 0 ? b0.Mu / phiMn : Infinity,
-				ldReq,
-				ldAvail,
-				hookNeeded: ldAvail < ldReq,
-				hookLen: hookDevelopment(bar.db, inp.fy, inp.fc, inp.lambda),
-				diagram,
-				diagramAll,
-				colIntervals: info.intervals,
-				steelVolume: det.asProv * 1e-4 * pp.A
-			};
-		};
-		flex[dir] = designDir(bestSag, info.bar, dd, "inferior");
-		if (inp.topSteel) flexTop[dir] = designDir(bestHog, barT, ddT, "superior");
-		else if (bestHog) {
-			const hg = bestHog;
-			const capPlain = .252 * inp.lambda * Math.sqrt(inp.fc) * (hg.sf.chord * inp.h * inp.h / 6) * 1e3;
-			hogging.push({
-				dir,
-				Mu: hg.Mu,
-				capPlain,
-				comboName: hg.u.combo.name
-			});
-		}
-		const asProvPm = flex[dir] ? flex[dir].det.asProv : rhoMinSlab(inp.fy) * inp.h * 1e4;
-		for (const u of usableU) for (const p of shearPos) {
-			if (p <= info.lo + 1e-6 || p >= info.hi - 1e-6) continue;
-			const ch = chordLength(poly, dir, p);
-			if (ch < .05 * maxChord[dir]) continue;
-			let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df);
-			if (sf.hasColumns) {
-				const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, "der", inp.Df);
-				if (!alt.hasColumns) sf = alt;
-			}
-			const Vu = Math.abs(sf.V);
-			const rhoW = asProvPm * 1e-4 / dd;
-			const key = Vu / (PHI_SHEAR * oneWayVc(ch, dd, inp.fc, rhoW, inp.code, inp.lambda).Vc);
-			if (!bestShear || key > bestShear.ratioKey) bestShear = {
-				ratioKey: key,
-				u,
-				pos: p,
-				sf,
-				Vu
-			};
-		}
-		if (bestShear) {
-			const bs = bestShear;
-			const rhoW = asProvPm * 1e-4 / dd;
-			const cap = oneWayVc(bs.sf.chord, dd, inp.fc, rhoW, inp.code, inp.lambda);
-			shear[dir] = {
-				dir,
-				d: dd,
-				comboName: bs.u.combo.name,
-				pos: bs.pos,
-				Vu: bs.Vu,
-				bw: bs.sf.chord,
-				Vc: cap.Vc,
-				phiVc: PHI_SHEAR * cap.Vc,
-				ratio: bs.ratioKey,
-				formula: cap.formula,
-				ok: bs.ratioKey <= 1 + 1e-9
-			};
-		}
-	}
-	const punching = [];
-	for (const col of inp.columns) {
-		let worst = null;
-		for (const u of usableU) {
-			const r = analyzePunching(inp, poly, u, col, dAvg);
-			if (!worst || r.applicable && r.ratio > worst.ratio || !worst.applicable && r.applicable) worst = r;
-		}
-		if (worst) punching.push(worst);
-	}
-	const checks = [];
-	const govPressure = service.filter((s) => s.sol.ok).sort((a, b) => b.ratio - a.ratio)[0] ?? null;
-	const failedSol = service.find((s) => !s.sol.ok);
-	if (failedSol) warnings.push(`Servicio ${failedSol.combo.name}: sin equilibrio de presiones (${failedSol.sol.reason ?? "inestable"}).`);
-	if (govPressure) checks.push({
-		name: "Presión máxima en el suelo",
-		ratio: govPressure.ratio,
-		ok: govPressure.pressureOk,
-		detail: govPressure.combo.name
-	});
-	const worstSl = service.filter((s) => isFinite(s.FSsl)).sort((a, b) => b.reqSL / b.FSsl - a.reqSL / a.FSsl)[0];
-	if (worstSl) checks.push({
-		name: "Deslizamiento",
-		ratio: worstSl.reqSL / worstSl.FSsl,
-		ok: worstSl.slidingOk,
-		detail: `${worstSl.combo.name}: FS = ${worstSl.FSsl.toFixed(2)} (mín. ${worstSl.reqSL})`
-	});
-	const worstOt = service.filter((s) => isFinite(s.FSot)).sort((a, b) => b.reqOT / b.FSot - a.reqOT / a.FSot)[0];
-	if (worstOt) checks.push({
-		name: "Volcamiento",
-		ratio: worstOt.reqOT / worstOt.FSot,
-		ok: worstOt.overturningOk,
-		detail: `${worstOt.combo.name}: FS = ${worstOt.FSot.toFixed(2)} (mín. ${worstOt.reqOT})`
-	});
-	for (const dir of ["x", "y"]) {
-		const f = flex[dir];
-		if (f) checks.push({
-			name: `Flexión dirección ${dir.toUpperCase()}`,
-			ratio: f.ratio,
-			ok: f.sectionOk && f.ratio <= 1 + 1e-9,
-			detail: f.comboName
-		});
-		const s = shear[dir];
-		if (s) checks.push({
-			name: `Cortante en una dirección (${dir.toUpperCase()})`,
-			ratio: s.ratio,
-			ok: s.ok,
-			detail: s.comboName
-		});
-	}
-	for (const dir of ["x", "y"]) {
-		const t = dir === "x" ? flexTop.x : flexTop.y;
-		if (t && t.Mu > 0) checks.push({
-			name: `Flexión superior dirección ${dir.toUpperCase()}`,
-			ratio: t.ratio,
-			ok: t.sectionOk && t.ratio <= 1 + 1e-9,
-			detail: t.comboName
-		});
-	}
-	for (const h of hogging) {
-		const ratio = h.Mu / Math.max(h.capPlain, 1e-9);
-		if (ratio > .02) checks.push({
-			name: `Momento negativo ${h.dir.toUpperCase()} sin acero superior`,
-			ratio,
-			ok: ratio <= 1,
-			detail: `Mu = ${h.Mu.toFixed(1)} kN·m (${h.comboName}); activar la parrilla superior`
-		});
-	}
-	for (const p of punching) {
-		if (p.applicable) checks.push({
-			name: `Punzonamiento ${p.col.name}`,
-			ratio: p.ratio,
-			ok: p.ok,
-			detail: p.comboName
-		});
-		if (p.applicable && !p.bearingOk) warnings.push(`${p.col.name}: aplastamiento columna-zapata supera φ·0.85·f′c·A₁; verificar con pedestal o A₂/A₁.`);
-	}
-	const thicknessOk = dAvg >= .15;
-	if (!thicknessOk) warnings.push("d < 150 mm: ACI 318 exige al menos 150 mm sobre el refuerzo inferior en zapatas sobre suelo.");
-	for (const dir of ["x", "y"]) {
-		const f = flex[dir];
-		if (f && f.hookNeeded) warnings.push(`Dirección ${dir.toUpperCase()}: longitud de desarrollo disponible (${f.ldAvail.toFixed(2)} m) menor que la requerida (${f.ldReq.toFixed(2)} m); usar ganchos estándar.`);
-		if (f && !f.det.ok) warnings.push(`Dirección ${dir.toUpperCase()}: ${f.det.note}`);
-	}
-	if (!service.length) warnings.push("No hay combinaciones de servicio definidas.");
-	if (!ultimate.length) warnings.push("No hay combinaciones últimas definidas: no se puede diseñar el refuerzo.");
-	const steelKg = 7850 * ((flex.x?.steelVolume ?? 0) + (flex.y?.steelVolume ?? 0) + (flexTop.x?.steelVolume ?? 0) + (flexTop.y?.steelVolume ?? 0));
-	return {
-		area: pp.A,
-		centroid: {
-			x: pp.cx,
-			y: pp.cy
-		},
-		Ix: pp.Ix,
-		Iy: pp.Iy,
-		Ixy: pp.Ixy,
-		bbox: bb,
-		dx,
-		dy,
-		dAvg,
-		service,
-		ultimate,
-		flexX: flex.x,
-		flexY: flex.y,
-		flexTopX: flexTop.x,
-		flexTopY: flexTop.y,
-		hogging,
-		shearX: shear.x,
-		shearY: shear.y,
-		punching,
-		govService: govPressure,
-		govPressure,
-		concreteVolume: pp.A * inp.h,
-		steelKg,
-		warnings,
-		checks,
-		ok: checks.every((c) => c.ok) && thicknessOk,
-		thicknessOk
-	};
-}
-/** Búsqueda del menor espesor (múltiplos de 5 cm) que cumple todas las verificaciones. */
-function findMinThickness(inp, hMax = 2.5) {
-	for (let h = .3; h <= hMax + 1e-9; h += .05) {
-		const r = analyzeFooting({
-			...inp,
-			h: +h.toFixed(3)
-		});
-		if (r.checks.filter((c) => /Punz|Cortante|Flexi/.test(c.name)).every((c) => c.ok) && r.thicknessOk) return +h.toFixed(3);
-	}
-	return null;
-}
-// src/core/footingAuto.ts
-var up = (v, step = .05) => Math.ceil(v / step - 1e-9) * step;
-function stabilityOk(inp) {
-	const c = analyzeFooting(inp).checks.filter((k) => /Presión|Desliz|Volc/.test(k.name));
-	return c.length > 0 && c.every((k) => k.ok);
-}
-/**
-* Dimensiona la zapata: rectángulo con la proporción de la columna que cumple presión, deslizamiento y volcamiento;
-* espesor mínimo que cumple cortante, punzonamiento y flexión; y barra con separación factible.
-* La columna se coloca en el centroide; luego el usuario puede ajustar espesor, dimensiones y acero.
-*/
-function autoSizeFooting(inp0) {
-	let inp = {
-		...inp0,
-		manual: {
-			...inp0.manual,
-			on: false
-		},
-		topSteel: inp0.topSteel
-	};
-	if (!inp.columns.length) return {
-		input: inp,
-		ok: false,
-		note: "No hay columnas."
-	};
-	if (inp.columns.length > 1) return {
-		input: inp,
-		ok: false,
-		note: "El dimensionamiento automático aplica a zapatas de una sola columna."
-	};
-	const col = inp.columns[0];
-	const bb = bbox(columnPoly(col.geom, 0, 0));
-	const cw = bb.xmax - bb.xmin;
-	const ch = bb.ymax - bb.ymin;
-	const aspect = Math.min(Math.max(Math.max(cw, ch) / Math.max(Math.min(cw, ch), 1e-6), 1), 2);
-	const longX = cw >= ch;
-	const r0 = analyzeFooting({
-		...inp,
-		vertices: footingPresetPoly("rect", {
-			...defaultPresetParams(),
-			B: 3,
-			L: 3
-		}),
-		columns: [{
-			...col,
-			x: 0,
-			y: 0
-		}]
-	});
-	const A0 = 1.15 * Math.max(...r0.service.map((s) => s.Pcol / Math.max(s.combo.qaFactor, 1)), 1) / Math.max(inp.qa, 20);
-	const make = (A, hh) => {
-		const a = Math.sqrt(A * aspect);
-		const b2 = A / a;
-		const L1 = Math.max(up(a), up(cw + .3));
-		const L2 = Math.max(up(b2), up(ch + .3), .6);
-		const B = longX ? L1 : L2;
-		const L = longX ? L2 : L1;
-		const pp = {
-			...defaultPresetParams(),
-			B,
-			L
-		};
-		return {
-			...inp,
-			preset: "rect",
-			presetParams: pp,
-			vertices: footingPresetPoly("rect", pp),
-			columns: [{
-				...col,
-				x: 0,
-				y: 0
-			}],
-			h: hh
-		};
-	};
-	let A = A0;
-	let h = Math.max(inp.h, .45);
-	let cur = make(A, h);
-	for (let pass = 0; pass < 3; pass++) {
-		let it = 0;
-		cur = make(A, h);
-		while (!stabilityOk(cur) && it < 80) {
-			A *= 1.05;
-			cur = make(A, h);
-			it++;
-		}
-		const hMin = findMinThickness(cur, 3) ?? h;
-		const hNew = Math.max(hMin, .4);
-		if (Math.abs(hNew - h) < 1e-6 && pass > 0) break;
-		h = hNew;
-	}
-	cur = {
-		...make(A, h),
-		h
-	};
-	const bars = barList(cur.barSystem);
-	const order = cur.barSystem === "astm" ? [
-		"#5",
-		"#6",
-		"#7",
-		"#8",
-		"#9"
-	] : [
-		"12",
-		"16",
-		"20",
-		"25",
-		"32"
-	].map((d) => `Ø${d}`);
-	for (const id of order) {
-		if (!bars.some((b) => b.id === id)) continue;
-		const t = {
-			...cur,
-			barX: id,
-			barY: id,
-			barTopX: id,
-			barTopY: id
-		};
-		const r = analyzeFooting(t);
-		if ((r.flexX?.det.ok ?? true) && (r.flexY?.det.ok ?? true) && (!t.topSteel || (r.flexTopX?.det.ok ?? true) && (r.flexTopY?.det.ok ?? true))) {
-			cur = t;
-			break;
-		}
-		cur = t;
-	}
-	const fin = analyzeFooting(cur);
-	return {
-		input: cur,
-		ok: fin.ok,
-		note: fin.ok ? "Cumple todas las verificaciones." : `No cumple: ${fin.checks.filter((c) => !c.ok).map((c) => c.name).join(", ") || "revisar"}`
-	};
-}
 // src/core/wallTypes.ts
 var WALL_TYPES = [
 	{
@@ -22958,6 +21862,7 @@ function defaultWall(type = "cantilever") {
 	}
 	return base;
 }
+var hasHeelSlab = (t) => t === "cantilever" || t === "counterfortInt" || t === "counterfortExt" || t === "masonryReinforced" || t === "masonryCfInt" || t === "masonryCfExt";
 var isCounterfort = (t) => t === "counterfortInt" || t === "counterfortExt" || t === "masonryCfInt" || t === "masonryCfExt";
 /** contrafuertes dentro del relleno / en la cara visible (concreto o mampostería) */
 var cfInternal = (t) => t === "counterfortInt" || t === "masonryCfInt";
@@ -22965,6 +21870,7 @@ var cfExternal = (t) => t === "counterfortExt" || t === "masonryCfExt";
 /** pantalla de bloque reforzado (en voladizo o entre contrafuertes) */
 var isMasonryStem = (t) => t === "masonryReinforced" || t === "masonryCfInt" || t === "masonryCfExt";
 var isGravity = (t) => t === "gravityConcrete" || t === "gravityMasonry" || t === "gabion";
+var isGabion = (t) => t === "gabion";
 /** Para gaviones, deriva la geometría general (altura, anchos, sin zapata) a partir de los cuerpos. */
 /** Piscina como recinto cerrado: el empuje horizontal del agua no es una fuerza externa */
 var poolClosed = (w) => w.pool.closed !== false;
@@ -23030,6 +21936,2117 @@ function gabionWidths(g) {
 /** tipologías en las que se puede activar la piscina (pantalla en voladizo) */
 var canPool = (t) => t === "cantilever" || t === "masonryReinforced";
 var isMasonry = (t) => t === "gravityMasonry" || isMasonryStem(t);
+// src/core/pileTypes.ts
+var PILE_KINDS = [
+	{
+		id: "concrete",
+		label: "Pilote de concreto reforzado"
+	},
+	{
+		id: "pipe",
+		label: "Pilote de acero (tubo)"
+	},
+	{
+		id: "hpile",
+		label: "Pilote de acero (perfil H)"
+	}
+];
+/** Perfiles HP (AISC). Dimensiones en pulgadas: d, bf, tw, tf. Las propiedades se calculan sin filetes. */
+var HP_SHAPES = [
+	{
+		id: "HP10x42",
+		d: 9.7,
+		bf: 10.1,
+		tw: .415,
+		tf: .42,
+		w: 42
+	},
+	{
+		id: "HP10x57",
+		d: 9.99,
+		bf: 10.2,
+		tw: .565,
+		tf: .565,
+		w: 57
+	},
+	{
+		id: "HP12x53",
+		d: 11.8,
+		bf: 12,
+		tw: .435,
+		tf: .435,
+		w: 53
+	},
+	{
+		id: "HP12x74",
+		d: 12.1,
+		bf: 12.2,
+		tw: .605,
+		tf: .61,
+		w: 74
+	},
+	{
+		id: "HP12x84",
+		d: 12.3,
+		bf: 12.3,
+		tw: .685,
+		tf: .685,
+		w: 84
+	},
+	{
+		id: "HP14x73",
+		d: 13.6,
+		bf: 14.6,
+		tw: .505,
+		tf: .505,
+		w: 73
+	},
+	{
+		id: "HP14x89",
+		d: 13.8,
+		bf: 14.7,
+		tw: .615,
+		tf: .615,
+		w: 89
+	},
+	{
+		id: "HP14x102",
+		d: 14,
+		bf: 14.8,
+		tw: .705,
+		tf: .705,
+		w: 102
+	},
+	{
+		id: "HP14x117",
+		d: 14.2,
+		bf: 14.9,
+		tw: .805,
+		tf: .805,
+		w: 117
+	}
+];
+var CAP_SHAPES = [
+	{
+		id: "rect",
+		label: "Rectangular (ajustado a los pilotes)",
+		auto: true
+	},
+	{
+		id: "miter",
+		label: "Poligonal envolvente (esquinas vivas)",
+		auto: true
+	},
+	{
+		id: "hull",
+		label: "Envolvente redondeado (borde constante)",
+		auto: true
+	},
+	{
+		id: "circle",
+		label: "Circular",
+		auto: true
+	},
+	{
+		id: "ngon",
+		label: "Poligonal regular",
+		auto: true
+	},
+	{
+		id: "L",
+		label: "En L",
+		auto: false
+	},
+	{
+		id: "T",
+		label: "En T",
+		auto: false
+	},
+	{
+		id: "trapezoid",
+		label: "Trapezoidal",
+		auto: false
+	},
+	{
+		id: "triangle",
+		label: "Triangular (definida)",
+		auto: false
+	},
+	{
+		id: "poly",
+		label: "Libre (vértices)",
+		auto: false
+	}
+];
+var ZERO_LOAD = {
+	P: 0,
+	Vx: 0,
+	Vy: 0,
+	Mx: 0,
+	My: 0
+};
+/** Todas las columnas del cabezal: la principal primero. */
+function capColumns(inp) {
+	const c = inp.column;
+	return [{
+		id: "c1",
+		name: c.name || "C1",
+		geom: c.geom,
+		x: c.x,
+		y: c.y
+	}, ...inp.moreColumns ?? []];
+}
+/** Cargas de cada columna (en el orden de capColumns) para una combinación. */
+function comboColumnLoads(inp, cb) {
+	return [{
+		P: cb.P,
+		Vx: cb.Vx,
+		Vy: cb.Vy,
+		Mx: cb.Mx,
+		My: cb.My
+	}, ...(inp.moreColumns ?? []).map((c) => ({
+		...ZERO_LOAD,
+		...cb.extra?.[c.id] ?? {}
+	}))];
+}
+/** Resultante de las cargas de todas las columnas: P, V y momentos respecto al origen en el plano de las cabezas de los pilotes (h = espesor del cabezal). */
+function comboResultant(inp, cb, h) {
+	const cols = capColumns(inp);
+	const L = comboColumnLoads(inp, cb);
+	let P = 0, Vx = 0, Vy = 0, Qx = 0, Qy = 0;
+	L.forEach((l, k) => {
+		P += l.P;
+		Vx += l.Vx;
+		Vy += l.Vy;
+		Qx += l.P * cols[k].x + l.My + l.Vx * h;
+		Qy += l.P * cols[k].y + l.Mx + l.Vy * h;
+	});
+	return {
+		P,
+		Vx,
+		Vy,
+		Qx,
+		Qy
+	};
+}
+function defaultPile(kind = "concrete") {
+	const base = {
+		kind,
+		shape: "circle",
+		D: .5,
+		fc: 28,
+		fy: 420,
+		nBars: 8,
+		bar: "#6",
+		tieBar: "#3",
+		tieS: .1,
+		spiral: true,
+		cover: .075,
+		t: .0095,
+		hp: "HP12x74",
+		Fy: 250,
+		tc: .0015,
+		axis: "weak",
+		studs: 8,
+		install: kind === "concrete" ? "bored" : "driven",
+		plug: false,
+		L: 18,
+		Lu: 0,
+		K: 1,
+		head: "fixed",
+		nh: 5e3,
+		yAllow: .0125
+	};
+	if (kind === "pipe") return {
+		...base,
+		D: .356,
+		t: .0095,
+		Fy: 290
+	};
+	return base;
+}
+function defaultLayers() {
+	const l = (name, thk, kind, p) => ({
+		name,
+		thk,
+		kind,
+		su: 50,
+		alpha: 0,
+		gamma: 9,
+		phi: 32,
+		K: 1,
+		Nq: 0,
+		fsMax: 100,
+		fs: 30,
+		qb: 2e3,
+		Es: 3e4,
+		Cc: 0,
+		e0: .8,
+		qu: 20,
+		rqd: 75,
+		rough: true,
+		jointS: .3,
+		aperture: 1,
+		downdrag: false,
+		N160: 20,
+		FC: 10,
+		liq: false,
+		...p
+	});
+	return [
+		l("Arcilla blanda a media", 6, "cohesive", {
+			su: 40,
+			gamma: 8,
+			Es: 8e3,
+			Cc: .3,
+			e0: 1
+		}),
+		l("Arena densa", 12, "granular", {
+			phi: 34,
+			gamma: 10,
+			K: 1,
+			fsMax: 100,
+			Es: 45e3,
+			N160: 12,
+			FC: 8,
+			liq: true
+		}),
+		l("Arcilla firme bajo la punta", 12, "cohesive", {
+			su: 120,
+			gamma: 9,
+			Es: 25e3,
+			Cc: .15,
+			e0: .7
+		})
+	];
+}
+function defaultCombos$1() {
+	const s = (id, name, P, Vx, Vy, Mx, My, qaFactor) => ({
+		id,
+		name,
+		kind: "service",
+		P,
+		Vx,
+		Vy,
+		Mx,
+		My,
+		qaFactor,
+		eq: Vx !== 0 || Vy !== 0
+	});
+	const u = (id, name, P, Vx, Vy, Mx, My) => ({
+		id,
+		name,
+		kind: "ultimate",
+		P,
+		Vx,
+		Vy,
+		Mx,
+		My,
+		qaFactor: 1
+	});
+	return [
+		s("S1", "D + L", 1900, 0, 0, 0, 0, 1),
+		s("S2", "D + 0.7E", 1300, 90, 0, 0, 160, 1.33),
+		u("U1", "1.2D + 1.6L", 2700, 0, 0, 0, 0),
+		u("U2", "1.2D + L + E", 2200, 130, 0, 0, 230),
+		u("U3", "0.9D + E", 900, 130, 0, 0, 230)
+	];
+}
+function defaultPileInput(kind = "concrete") {
+	return {
+		name: "Cabezal CP-1",
+		pile: defaultPile(kind),
+		layout: {
+			mode: "grid",
+			nx: 2,
+			ny: 2,
+			sx: 1.5,
+			sy: 1.5,
+			nRing: 6,
+			R: 1.2,
+			center: false,
+			pts: [
+				{
+					x: -.75,
+					y: -.75
+				},
+				{
+					x: .75,
+					y: -.75
+				},
+				{
+					x: .75,
+					y: .75
+				},
+				{
+					x: -.75,
+					y: .75
+				}
+			]
+		},
+		cap: {
+			shape: "rect",
+			cornerR: 0,
+			nSides: 6,
+			preset: {
+				...defaultPresetParams(),
+				B: 3,
+				L: 3,
+				t1: 1.2,
+				t2: 1.2,
+				b2: 1.5,
+				D: 3
+			},
+			vertices: [
+				{
+					x: -1.5,
+					y: -1.5
+				},
+				{
+					x: 1.5,
+					y: -1.5
+				},
+				{
+					x: 1.5,
+					y: 1.5
+				},
+				{
+					x: -1.5,
+					y: 1.5
+				}
+			],
+			dx: 0,
+			dy: 0,
+			h: 1.1,
+			edge: .5,
+			manualSize: false,
+			B: 2.5,
+			L: 2.5,
+			cover: .075,
+			embed: .075,
+			barSystem: "astm",
+			barX: "#8",
+			barY: "#8",
+			lowerLayer: "x",
+			topSteel: false,
+			barTopX: "#5",
+			barTopY: "#5",
+			manual: {
+				on: false,
+				sBotX: .15,
+				sBotY: .15,
+				sTopX: .2,
+				sTopY: .2
+			},
+			fc: 28,
+			fy: 420,
+			lambda: 1,
+			code: "ACI318_14",
+			gammaC: 24,
+			crackMesh: true
+		},
+		column: {
+			geom: {
+				...defaultColumnGeom("rect"),
+				b: .5,
+				h: .5
+			},
+			x: 0,
+			y: 0,
+			name: "C1"
+		},
+		moreColumns: [],
+		geo: {
+			mode: "static",
+			QaC: 700,
+			QaT: 150,
+			FS: 2.5,
+			FSt: 3,
+			etaT: .75,
+			Df: 1.5,
+			gammaFill: 18,
+			qbMax: 5e3,
+			layers: defaultLayers(),
+			groupEff: false,
+			socketQbMob: .5,
+			neutralFrac: .8,
+			sAllow: .025,
+			liqOn: false,
+			gwt: 2,
+			amax: .25,
+			Mw: 7,
+			fsLiq: 1.1,
+			liqResid: 0
+		},
+		combos: defaultCombos$1()
+	};
+}
+/** Coordenadas de los pilotes (m), respecto al origen del cabezal. */
+function pilePositions(l) {
+	if (l.mode === "custom") return l.pts.map((p) => ({ ...p }));
+	if (l.mode === "ring") {
+		const out = [];
+		for (let i = 0; i < Math.max(l.nRing, 1); i++) {
+			const a = 2 * Math.PI * i / Math.max(l.nRing, 1) + Math.PI / 2;
+			out.push({
+				x: l.R * Math.cos(a),
+				y: l.R * Math.sin(a)
+			});
+		}
+		if (l.center) out.push({
+			x: 0,
+			y: 0
+		});
+		return out;
+	}
+	const out = [];
+	for (let i = 0; i < l.nx; i++) for (let j = 0; j < l.ny; j++) out.push({
+		x: (i - (l.nx - 1) / 2) * l.sx,
+		y: (j - (l.ny - 1) / 2) * l.sy
+	});
+	return out;
+}
+/** Distribuciones usuales para n pilotes con separación s (m). */
+function standardLayout(n, s) {
+	const base = {
+		mode: "custom",
+		nx: 1,
+		ny: 1,
+		sx: s,
+		sy: s,
+		nRing: 6,
+		R: s,
+		center: false,
+		pts: []
+	};
+	const h = s * Math.sqrt(3) / 2;
+	const grid = (nx, ny) => ({
+		...base,
+		mode: "grid",
+		nx,
+		ny
+	});
+	switch (n) {
+		case 1: return grid(1, 1);
+		case 2: return grid(2, 1);
+		case 3: return {
+			...base,
+			pts: [
+				{
+					x: -s / 2,
+					y: -h / 3
+				},
+				{
+					x: s / 2,
+					y: -h / 3
+				},
+				{
+					x: 0,
+					y: 2 * h / 3
+				}
+			]
+		};
+		case 4: return grid(2, 2);
+		case 5: return {
+			...base,
+			pts: [
+				{
+					x: -s / 2,
+					y: -s / 2
+				},
+				{
+					x: s / 2,
+					y: -s / 2
+				},
+				{
+					x: s / 2,
+					y: s / 2
+				},
+				{
+					x: -s / 2,
+					y: s / 2
+				},
+				{
+					x: 0,
+					y: 0
+				}
+			].map((p) => ({
+				x: p.x * Math.SQRT2,
+				y: p.y * Math.SQRT2
+			}))
+		};
+		case 6: return grid(3, 2);
+		case 7: return {
+			...base,
+			mode: "ring",
+			nRing: 6,
+			R: s,
+			center: true
+		};
+		case 8: return {
+			...base,
+			pts: [
+				-1,
+				0,
+				1
+			].flatMap((i) => [
+				-1,
+				0,
+				1
+			].map((j) => ({
+				x: i * s,
+				y: j * s
+			}))).filter((p) => !(p.x === 0 && p.y === 0))
+		};
+		case 9: return grid(3, 3);
+		case 10: return {
+			...base,
+			pts: [0, 1].flatMap((j) => [
+				0,
+				1,
+				2,
+				3,
+				4
+			].map((i) => ({
+				x: (i - 2) * s,
+				y: (j - .5) * s
+			})))
+		};
+		case 12: return grid(4, 3);
+		default: {
+			const nx = Math.ceil(Math.sqrt(n));
+			const ny = Math.ceil(n / nx);
+			const pts = [];
+			for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (pts.length < n) pts.push({
+				x: (i - (nx - 1) / 2) * s,
+				y: (j - (ny - 1) / 2) * s
+			});
+			return {
+				...base,
+				pts
+			};
+		}
+	}
+}
+// src/core/validate.ts
+/** «Estrato 1: su» → «Estrato 1: falta su.» */
+var missing = (what) => {
+	const i = what.lastIndexOf(": ");
+	return i > 0 ? `${what.slice(0, i)}: falta ${what.slice(i + 2)}.` : `Falta ${what}.`;
+};
+var num = (v) => typeof v === "number" && isFinite(v);
+/** El valor debe existir y ser > 0 (o ≥ 0 con allowZero). */
+function pos(e, v, what, unit, allowZero = false) {
+	if (v === void 0 || v === null || typeof v === "number" && isNaN(v)) e.push(missing(what));
+	else if (!num(v)) e.push(`${what} no es un número válido.`);
+	else if (allowZero ? v < 0 : v <= 0) e.push(`${what} debe ser ${allowZero ? "mayor o igual que 0" : "mayor que 0"}${unit ? ` (${unit})` : ""}; se indicó ${v}.`);
+}
+function finite(e, v, what) {
+	if (v === void 0 || v === null || typeof v === "number" && isNaN(v)) e.push(missing(what));
+	else if (!num(v)) e.push(`${what} no es un número válido.`);
+}
+function range(e, v, what, lo, hi, unit = "") {
+	if (!num(v)) return finite(e, v, what);
+	if (v < lo || v > hi) e.push(`${what} debe estar entre ${lo} y ${hi}${unit ? " " + unit : ""}; se indicó ${v}.`);
+}
+function columnGeom(e, g, label) {
+	if (!g) return void e.push(`${label}: falta la geometría.`);
+	const s = g.shape;
+	if (s === "circle" || s === "ngon") pos(e, g.D, `${label}: diámetro D`, "m");
+	else if (s === "poly") {
+		if (!Array.isArray(g.vertices) || g.vertices.length < 3 || Math.abs(polyProps(g.vertices).A) < 1e-6) e.push(`${label}: el contorno libre necesita al menos 3 vértices y área positiva.`);
+	} else {
+		pos(e, g.b, `${label}: dimensión b`, "m");
+		pos(e, g.h, `${label}: dimensión h`, "m");
+		if (s === "L" || s === "T" || s === "I" || s === "cross") {
+			pos(e, g.t, `${label}: espesor t`, "m");
+			if (s !== "L") pos(e, g.tw, `${label}: espesor del alma tw`, "m");
+		}
+	}
+}
+function materials(e, fc, fy, pre) {
+	pos(e, fc, `${pre}f′c`, "MPa");
+	pos(e, fy, `${pre}fy`, "MPa");
+	if (num(fc) && fc > 0 && fc < 17) e.push(`${pre}f′c = ${fc} MPa es menor que el mínimo de 17 MPa del ACI 318 para concreto estructural.`);
+}
+function validateFooting(f) {
+	const e = [];
+	const pp = f.presetParams ?? {};
+	switch (f.preset) {
+		case "rect":
+			pos(e, pp.B, "Ancho B", "m");
+			pos(e, pp.L, "Largo L", "m");
+			break;
+		case "circle":
+		case "ngon":
+			pos(e, pp.D, "Diámetro D", "m");
+			break;
+		case "L":
+		case "T":
+			pos(e, pp.B, "Ancho B", "m");
+			pos(e, pp.L, "Largo L", "m");
+			pos(e, pp.t1, "Ancho del ala t1", "m");
+			pos(e, pp.t2, "Ancho del alma t2", "m");
+			break;
+		case "trapezoid":
+			pos(e, pp.B, "Base mayor B", "m");
+			pos(e, pp.L, "Altura L", "m");
+			pos(e, pp.b2, "Base menor b2", "m");
+			break;
+		case "triangle":
+			pos(e, pp.B, "Base B", "m");
+			pos(e, pp.L, "Altura L", "m");
+	}
+	if (!Array.isArray(f.vertices) || f.vertices.length < 3 || !f.vertices.every((v) => num(v?.x) && num(v?.y)) || Math.abs(polyProps(f.vertices).A) < 1e-6) e.push("La planta de la zapata no tiene área positiva (revise dimensiones o vértices).");
+	pos(e, f.h, "Espesor h", "m");
+	pos(e, f.cover, "Recubrimiento", "m");
+	if (num(f.h) && num(f.cover) && f.h > 0 && f.cover >= f.h) e.push(`El recubrimiento (${f.cover} m) debe ser menor que el espesor h (${f.h} m).`);
+	pos(e, f.Df, "Profundidad de desplante Df", "m", true);
+	materials(e, f.fc, f.fy, "");
+	pos(e, f.qa, "Esfuerzo admisible del suelo qa", "kPa");
+	pos(e, f.gammaC, "Peso unitario del concreto", "kN/m³");
+	pos(e, f.gammaS, "Peso unitario del suelo", "kN/m³", true);
+	pos(e, f.surcharge, "Sobrecarga", "kPa", true);
+	pos(e, f.mu, "Coeficiente de fricción μ", "", true);
+	pos(e, f.adhesion, "Adhesión", "kPa", true);
+	pos(e, f.fsSliding, "FS mínimo al deslizamiento", "");
+	pos(e, f.fsOverturning, "FS mínimo al volcamiento", "");
+	if (!Array.isArray(f.columns) || !f.columns.length) e.push("La zapata no tiene columnas.");
+	for (const c of f.columns ?? []) {
+		const lb = `Columna ${c.name ?? c.id}`;
+		columnGeom(e, c.geom, lb);
+		finite(e, c.x, `${lb}: coordenada x`);
+		finite(e, c.y, `${lb}: coordenada y`);
+		if (f.loadMode !== "envelope") {
+			for (const k of [
+				"D",
+				"L",
+				"W",
+				"E"
+			]) for (const q of [
+				"P",
+				"Vx",
+				"Vy",
+				"Mx",
+				"My"
+			]) {
+				const v = c.loads?.[k]?.[q];
+				if (v !== void 0 && !num(v)) e.push(`${lb}: la carga ${q} del caso ${k} no es un número válido.`);
+			}
+			if (num(c.loads?.D?.P) && c.loads.D.P < 0) e.push(`${lb}: la carga muerta P = ${c.loads.D.P} kN es de tracción; revise el signo (P positiva = compresión).`);
+		}
+	}
+	for (const cb of f.combos ?? []) {
+		for (const k of [
+			"D",
+			"L",
+			"W",
+			"E"
+		]) if (!num(cb[k])) e.push(`Combinación ${cb.name}: falta el factor de ${k}.`);
+		if (cb.kind === "service") pos(e, cb.qaFactor, `Combinación ${cb.name}: factor de qa`, "");
+	}
+	return e;
+}
+function validateWall(w) {
+	const e = [];
+	pos(e, w.H, "Altura de la pantalla H", "m");
+	if (isGabion(w.type)) {
+		const g = w.gab;
+		pos(e, g?.n, "Gaviones: número de cuerpos", "");
+		pos(e, g?.hc, "Gaviones: altura de cada cuerpo", "m");
+		pos(e, g?.b0, "Gaviones: ancho del cuerpo inferior", "m");
+		pos(e, g?.step, "Gaviones: reducción de ancho por cuerpo", "m", true);
+		pos(e, g?.gammaStone, "Gaviones: peso unitario de la piedra", "kN/m³");
+		range(e, g?.porosity, "Gaviones: porosidad", 0, .9);
+	} else {
+		pos(e, w.tTop, "Espesor de la corona", "m");
+		pos(e, w.tBot, "Espesor de la base de la pantalla", "m");
+		pos(e, w.hb, "Espesor de la zapata", "m", isGravity(w.type));
+		pos(e, w.hbTip, "Espesor de la zapata en la punta", "m", isGravity(w.type));
+		pos(e, w.Lt, "Longitud del pie", "m", true);
+		if (hasHeelSlab(w.type)) pos(e, w.Lh, "Longitud del talón", "m", true);
+	}
+	pos(e, w.Df, "Altura del terreno al frente Df", "m", true);
+	pos(e, w.fill?.gamma, "Relleno: peso unitario γ", "kN/m³");
+	pos(e, w.fill?.gammaSat, "Relleno: peso unitario saturado", "kN/m³");
+	range(e, w.fill?.phi, "Relleno: ángulo de fricción φ", 0, 60, "°");
+	if (num(w.fill?.beta) && num(w.fill?.phi) && w.fill.beta > w.fill.phi) e.push(`El talud del relleno (β = ${w.fill.beta}°) supera φ = ${w.fill.phi}°: el relleno no es estable.`);
+	pos(e, w.fill?.q, "Sobrecarga del relleno", "kPa", true);
+	pos(e, w.hw, "Nivel freático hw", "m", true);
+	pos(e, w.found?.gamma, "Suelo de fundación: γ", "kN/m³");
+	range(e, w.found?.phi, "Suelo de fundación: φ", 0, 60, "°");
+	pos(e, w.found?.c, "Suelo de fundación: cohesión", "kPa", true);
+	pos(e, w.found?.qa, "Suelo de fundación: qa", "kPa");
+	pos(e, w.found?.mu, "Coeficiente de fricción en la base μ", "", true);
+	if (w.seismic?.on) {
+		range(e, w.seismic.kh, "Coeficiente sísmico kh", 0, 1);
+		range(e, w.seismic.kv, "Coeficiente sísmico kv", -.5, .5);
+	}
+	if (!isGabion(w.type)) {
+		if (!isGravity(w.type) || w.type === "gravityConcrete") {
+			pos(e, w.mat?.fc, "f′c", "MPa");
+			if (!isGravity(w.type)) materials(e, w.mat?.fc, w.mat?.fy, "");
+			pos(e, w.mat?.gammaC, "Peso unitario del concreto", "kN/m³");
+		}
+		if (isMasonry(w.type)) {
+			pos(e, w.mat?.fm, "Resistencia de la mampostería f′m", "MPa");
+			pos(e, w.mat?.gammaM, "Peso unitario de la mampostería", "kN/m³");
+		}
+	}
+	for (const k of [
+		"fsOT",
+		"fsSL",
+		"fsOTe",
+		"fsSLe"
+	]) pos(e, w.factors?.[k], `FS mínimo ${k}`, "");
+	return [...new Set(e)];
+}
+var LAYER_KIND = {
+	cohesive: "cohesivo",
+	granular: "granular",
+	direct: "valores directos",
+	rock: "roca"
+};
+/** Campos obligatorios de un estrato según su tipo (α y Nq son opcionales: 0 = automático). */
+var LAYER_REQUIRED = {
+	cohesive: [[
+		"su",
+		"resistencia no drenada su",
+		"kPa"
+	]],
+	granular: [
+		[
+			"phi",
+			"ángulo de fricción φ",
+			"°",
+			true
+		],
+		[
+			"K",
+			"coeficiente de empuje lateral K",
+			""
+		],
+		[
+			"fsMax",
+			"fricción lateral límite",
+			"kPa"
+		]
+	],
+	direct: [[
+		"fs",
+		"fricción lateral fs",
+		"kPa",
+		true
+	], [
+		"qb",
+		"resistencia de punta qb",
+		"kPa",
+		true
+	]],
+	rock: [
+		[
+			"qu",
+			"resistencia a compresión simple de la roca qu",
+			"MPa"
+		],
+		[
+			"rqd",
+			"RQD",
+			"%",
+			true
+		],
+		[
+			"jointS",
+			"espaciamiento de discontinuidades",
+			"m"
+		],
+		[
+			"aperture",
+			"abertura de discontinuidades",
+			"mm",
+			true
+		]
+	]
+};
+function validateLayers(layers, liqOn = false) {
+	const e = [];
+	if (!Array.isArray(layers) || !layers.length) return ["No hay estratos de suelo definidos."];
+	layers.forEach((l, i) => {
+		const lb = `Estrato ${i + 1}${l?.name ? ` «${l.name}»` : ""}`;
+		if (!l || !LAYER_KIND[l.kind]) return void e.push(`${lb}: falta el tipo de suelo (cohesive, granular, direct o rock).`);
+		const kl = `${lb} (${LAYER_KIND[l.kind]})`;
+		pos(e, l.thk, `${kl}: espesor`, "m");
+		pos(e, l.gamma, `${kl}: peso unitario efectivo γ′`, "kN/m³", true);
+		pos(e, l.Es, `${kl}: módulo de elasticidad Es`, "kPa");
+		for (const [k, what, unit, zero] of LAYER_REQUIRED[l.kind]) pos(e, l[k], `${kl}: ${what}`, unit, !!zero);
+		if (l.alpha !== void 0 && !num(l.alpha)) e.push(`${kl}: α no es un número válido (use 0 para el método automático).`);
+		if (l.Nq !== void 0 && !num(l.Nq)) e.push(`${kl}: Nq no es un número válido (use 0 para el valor automático).`);
+		if (num(l.Cc) && l.Cc > 0) pos(e, l.e0, `${kl}: relación de vacíos e0`, "");
+		if (liqOn && l.liq) {
+			pos(e, l.N160, `${kl}: (N1)60 para licuación`, "", true);
+			pos(e, l.FC, `${kl}: contenido de finos`, "%", true);
+		}
+		if (l.kind === "granular" && num(l.phi) && l.phi > 50) e.push(`${kl}: φ = ${l.phi}° es mayor que 50°.`);
+		if (l.kind === "rock" && num(l.rqd) && l.rqd > 100) e.push(`${kl}: RQD = ${l.rqd} % es mayor que 100 %.`);
+	});
+	return e;
+}
+function validatePile(p) {
+	const e = [];
+	const k = p.pile?.kind;
+	if (k === "concrete") {
+		pos(e, p.pile.D, p.pile.shape === "square" ? "Lado del pilote" : "Diámetro del pilote D", "m");
+		materials(e, p.pile.fc, p.pile.fy, "Pilote: ");
+		pos(e, p.pile.nBars, "Pilote: número de barras", "");
+		pos(e, p.pile.cover, "Pilote: recubrimiento", "m");
+		if (num(p.pile.D) && num(p.pile.cover) && p.pile.D > 0 && p.pile.cover >= p.pile.D / 2) e.push(`Pilote: el recubrimiento (${p.pile.cover} m) debe ser menor que la mitad de la sección (${p.pile.D / 2} m).`);
+	} else if (k === "pipe") {
+		pos(e, p.pile.D, "Diámetro exterior del tubo", "m");
+		pos(e, p.pile.t, "Espesor de pared del tubo", "m");
+		if (num(p.pile.D) && num(p.pile.t) && p.pile.t >= p.pile.D / 2) e.push("El espesor de pared del tubo debe ser menor que el radio.");
+		pos(e, p.pile.Fy, "Pilote: Fy del acero", "MPa");
+	} else if (k === "hpile") pos(e, p.pile.Fy, "Pilote: Fy del acero", "MPa");
+	else e.push("Falta el tipo de pilote (concrete, pipe o hpile).");
+	pos(e, p.pile?.L, "Longitud embebida del pilote L", "m");
+	pos(e, p.pile?.Lu, "Longitud libre del pilote Lu", "m", true);
+	pos(e, p.pile?.nh, "Módulo de reacción horizontal nh", "kN/m³");
+	pos(e, p.pile?.yAllow, "Deflexión lateral admisible", "m");
+	const l = p.layout;
+	if (l?.mode === "grid") {
+		pos(e, l.nx, "Pilotes en X (nx)", "");
+		pos(e, l.ny, "Pilotes en Y (ny)", "");
+		if (num(l.nx) && l.nx > 1) pos(e, l.sx, "Separación en X", "m");
+		if (num(l.ny) && l.ny > 1) pos(e, l.sy, "Separación en Y", "m");
+	} else if (l?.mode === "ring") {
+		pos(e, l.nRing, "Número de pilotes del anillo", "");
+		pos(e, l.R, "Radio del anillo", "m");
+	} else if (l?.mode === "custom" && (!Array.isArray(l.pts) || !l.pts.length || !l.pts.every((q) => num(q?.x) && num(q?.y)))) e.push("Las coordenadas de los pilotes no son válidas.");
+	pos(e, p.cap?.h, "Espesor del cabezal h", "m");
+	pos(e, p.cap?.edge, "Distancia del pilote al borde del cabezal", "m", true);
+	pos(e, p.cap?.cover, "Cabezal: recubrimiento", "m");
+	if (p.cap?.manualSize) {
+		pos(e, p.cap.B, "Cabezal: ancho B", "m");
+		pos(e, p.cap.L, "Cabezal: largo L", "m");
+	}
+	materials(e, p.cap?.fc, p.cap?.fy, "Cabezal: ");
+	for (const c of capColumns(p)) columnGeom(e, c.geom, `Columna ${c.name ?? c.id}`);
+	const g = p.geo;
+	pos(e, g?.Df, "Profundidad de la base del cabezal", "m", true);
+	if (g?.gammaFill !== void 0) pos(e, g.gammaFill, "Peso unitario del relleno sobre el cabezal", "kN/m³", true);
+	if (g?.mode === "user") {
+		pos(e, g.QaC, "Capacidad admisible a compresión por pilote", "kN");
+		pos(e, g.QaT, "Capacidad admisible a tracción por pilote", "kN", true);
+	} else {
+		pos(e, g?.FS, "Factor de seguridad geotécnico", "");
+		e.push(...validateLayers(g?.layers, !!g?.liqOn));
+	}
+	for (const cb of p.combos ?? []) for (const q of [
+		"P",
+		"Vx",
+		"Vy",
+		"Mx",
+		"My"
+	]) if (!num(cb[q])) e.push(`Combinación ${cb.name}: falta la carga ${q}.`);
+	return [...new Set(e)];
+}
+/** Copia de los estratos con los valores obligatorios que faltan en 0, para que el cálculo no propague NaN (el error ya se informa). */
+function sanitizeLayers(layers) {
+	return (layers ?? []).map((l) => {
+		const o = { ...l };
+		for (const k of Object.keys(o)) if (typeof o[k] === "number" && !isFinite(o[k])) o[k] = 0;
+		for (const k of [
+			"thk",
+			"gamma",
+			"Es",
+			"su",
+			"alpha",
+			"phi",
+			"K",
+			"Nq",
+			"fsMax",
+			"fs",
+			"qb",
+			"qu",
+			"rqd",
+			"jointS",
+			"aperture",
+			"Cc",
+			"e0",
+			"N160",
+			"FC"
+		]) if (!num(o[k])) o[k] = 0;
+		return o;
+	});
+}
+var INPUT_CHECK = "Datos de entrada";
+// src/core/footing.ts
+var CASE_KEYS = [
+	"D",
+	"L",
+	"W",
+	"E"
+];
+var CASE_LABEL = {
+	D: "Muerta (D)",
+	L: "Viva (L)",
+	W: "Viento (W)",
+	E: "Sismo (E)"
+};
+var zeroLoad = () => ({
+	P: 0,
+	Vx: 0,
+	Vy: 0,
+	Mx: 0,
+	My: 0
+});
+function defaultColumn(id, name, x = 0, y = 0, shape = "rect") {
+	return {
+		id,
+		name,
+		geom: defaultColumnGeom(shape),
+		x,
+		y,
+		loads: {
+			D: {
+				P: 600,
+				Vx: 0,
+				Vy: 0,
+				Mx: 0,
+				My: 0
+			},
+			L: {
+				P: 300,
+				Vx: 0,
+				Vy: 0,
+				Mx: 0,
+				My: 0
+			},
+			W: zeroLoad(),
+			E: {
+				P: 0,
+				Vx: 60,
+				Vy: 0,
+				Mx: 0,
+				My: 40
+			}
+		}
+	};
+}
+function defaultCombos() {
+	const s = (id, name, D, L, W, E, qaF, fs) => ({
+		id,
+		name,
+		kind: "service",
+		D,
+		L,
+		W,
+		E,
+		qaFactor: qaF,
+		...fs ? {
+			fsSliding: fs,
+			fsOverturning: fs
+		} : {}
+	});
+	const u = (id, name, D, L, W, E) => ({
+		id,
+		name,
+		kind: "ultimate",
+		D,
+		L,
+		W,
+		E,
+		qaFactor: 1
+	});
+	return [
+		s("S1", "D", 1, 0, 0, 0, 1),
+		s("S2", "D + L", 1, 1, 0, 0, 1),
+		s("S3", "D + 0.6W", 1, 0, .6, 0, 1.33),
+		s("S4", "D + 0.7E", 1, 0, 0, .7, 1.33),
+		s("S5", "D − 0.7E", 1, 0, 0, -.7, 1.33),
+		s("S6", "D + 0.75L + 0.525E", 1, .75, 0, .525, 1.33),
+		u("U1", "1.4D", 1.4, 0, 0, 0),
+		u("U2", "1.2D + 1.6L", 1.2, 1.6, 0, 0),
+		u("U3", "1.2D + L + E", 1.2, 1, 0, 1),
+		u("U4", "1.2D + L − E", 1.2, 1, 0, -1),
+		u("U5", "0.9D + E", .9, 0, 0, 1),
+		u("U6", "0.9D − E", .9, 0, 0, -1),
+		u("U7", "1.2D + L + W", 1.2, 1, 1, 0),
+		u("U8", "0.9D + W", .9, 0, 1, 0),
+		s("S7", "0.6D + 0.6W", .6, 0, .6, 0, 1.33, 1),
+		s("S8", "D + 0.75L + 0.45W", 1, .75, .45, 0, 1.33),
+		s("S9", "D − 0.6W", 1, 0, -.6, 0, 1.33),
+		s("S10", "0.6D − 0.6W", .6, 0, -.6, 0, 1.33, 1),
+		s("S11", "D + 0.75L − 0.45W", 1, .75, -.45, 0, 1.33),
+		u("U9", "1.2D + L − W", 1.2, 1, -1, 0),
+		u("U10", "0.9D − W", .9, 0, -1, 0)
+	];
+}
+function defaultFooting() {
+	const presetParams = {
+		...defaultPresetParams(),
+		B: 2.4,
+		L: 2.4
+	};
+	return {
+		name: "Zapata Z-1",
+		preset: "rect",
+		presetParams,
+		vertices: footingPresetPoly("rect", presetParams),
+		h: .6,
+		Df: 1.5,
+		cover: .075,
+		barSystem: "astm",
+		barX: "#6",
+		barY: "#6",
+		lowerLayer: "x",
+		loadMode: "cases",
+		manual: {
+			on: false,
+			sBotX: .2,
+			sBotY: .2,
+			sTopX: .2,
+			sTopY: .2
+		},
+		topSteel: false,
+		barTopX: "#5",
+		barTopY: "#5",
+		fc: 28,
+		fy: 420,
+		lambda: 1,
+		code: "ACI318_14",
+		gammaC: 24,
+		gammaS: 17,
+		surcharge: 0,
+		qa: 200,
+		mu: .45,
+		adhesion: 0,
+		fsSliding: 1.5,
+		fsOverturning: 2,
+		columns: [defaultColumn("c1", "C1")],
+		combos: defaultCombos()
+	};
+}
+function combineLoad(col, combo, mode = "cases") {
+	if (mode === "envelope") return {
+		...zeroLoad(),
+		...col.env?.[combo.id] ?? {}
+	};
+	const f = {
+		D: combo.D,
+		L: combo.L,
+		W: combo.W,
+		E: combo.E
+	};
+	const out = zeroLoad();
+	for (const k of CASE_KEYS) {
+		const l = col.loads[k];
+		out.P += f[k] * l.P;
+		out.Vx += f[k] * l.Vx;
+		out.Vy += f[k] * l.Vy;
+		out.Mx += f[k] * l.Mx;
+		out.My += f[k] * l.My;
+	}
+	return out;
+}
+/** Caja de sección crítica de flexión de la columna (cara de la columna; cuadrado equivalente en circulares/regulares). */
+function columnSectionBox(col) {
+	const poly = columnPoly(col.geom, col.x, col.y);
+	const bb = bbox(poly);
+	if (col.geom.shape === "circle" || col.geom.shape === "ngon") {
+		const s = Math.sqrt(polyProps(poly).A);
+		return {
+			xmin: col.x - s / 2,
+			xmax: col.x + s / 2,
+			ymin: col.y - s / 2,
+			ymax: col.y + s / 2
+		};
+	}
+	return bb;
+}
+function barDiameterM(bar) {
+	return bar.db / 1e3;
+}
+function effectiveDepths(inp) {
+	const bx = findBar(inp.barX);
+	const by = findBar(inp.barY);
+	const dbx = barDiameterM(bx);
+	const dby = barDiameterM(by);
+	if (inp.lowerLayer === "x") return {
+		dx: inp.h - inp.cover - dbx / 2,
+		dy: inp.h - inp.cover - dbx - dby / 2,
+		barX: bx,
+		barY: by
+	};
+	return {
+		dy: inp.h - inp.cover - dby / 2,
+		dx: inp.h - inp.cover - dby - dbx / 2,
+		barX: bx,
+		barY: by
+	};
+}
+function effectiveDepthsTop(inp) {
+	const bx = findBar(inp.barTopX);
+	const by = findBar(inp.barTopY);
+	const dbx = barDiameterM(bx);
+	const dby = barDiameterM(by);
+	if (inp.lowerLayer === "x") return {
+		dx: inp.h - inp.cover - dbx / 2,
+		dy: inp.h - inp.cover - dbx - dby / 2,
+		barX: bx,
+		barY: by
+	};
+	return {
+		dy: inp.h - inp.cover - dby / 2,
+		dx: inp.h - inp.cover - dby - dbx / 2,
+		barX: bx,
+		barY: by
+	};
+}
+/** FS al volcamiento: menor Mres/Mot entre las direcciones candidatas, con las tracciones axiales como momento de vuelco. */
+function overturning(poly, cols, weights, Df, ecc) {
+	const hull = convexHull(poly);
+	let MoX = 0, MoY = 0;
+	for (const c of cols) {
+		MoX += c.My + c.Vx * Df;
+		MoY += c.Mx + c.Vy * Df;
+	}
+	const dirs = [];
+	const add = (x, y) => {
+		const m = Math.hypot(x, y);
+		if (m > 1e-12) dirs.push({
+			x: x / m,
+			y: y / m
+		});
+	};
+	add(MoX, MoY);
+	if (ecc) add(ecc.x, ecc.y);
+	for (let i = 0; i < 16; i++) add(Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8));
+	let best = {
+		FSot: Infinity,
+		tipDir: null,
+		Mres: 0,
+		Mot: 0
+	};
+	for (const n of dirs) {
+		const dSup = Math.max(...hull.map((v) => v.x * n.x + v.y * n.y));
+		let Mres = 0, Mot = 0;
+		const put = (m) => {
+			if (m >= 0) Mres += m;
+			else Mot -= m;
+		};
+		for (const c of cols) put(c.P * (dSup - (c.col.x * n.x + c.col.y * n.y)));
+		for (const w of weights) put(w.W * (dSup - (w.x * n.x + w.y * n.y)));
+		for (const c of cols) put(-((c.My + c.Vx * Df) * n.x + (c.Mx + c.Vy * Df) * n.y));
+		if (Mot < 1e-9) continue;
+		const fs = Mres / Mot;
+		if (fs < best.FSot) best = {
+			FSot: fs,
+			tipDir: n,
+			Mres,
+			Mot
+		};
+	}
+	return best;
+}
+function analyzeService(inp, poly, combo) {
+	const pp = polyProps(poly);
+	const A = pp.A;
+	const cols = inp.columns.map((col) => {
+		return {
+			col,
+			...combineLoad(col, combo, inp.loadMode)
+		};
+	});
+	const colPolys = inp.columns.map((c) => polyProps(columnPoly(c.geom, c.x, c.y)));
+	const Acol = colPolys.reduce((s, p) => s + p.A, 0);
+	const hSoil = Math.max(inp.Df - inp.h, 0);
+	const weights = [];
+	weights.push({
+		name: "Peso propio de la zapata",
+		W: inp.gammaC * inp.h * A,
+		x: pp.cx,
+		y: pp.cy
+	});
+	const Asoil = Math.max(A - Acol, 0);
+	const sx = pp.Sx - colPolys.reduce((s, p) => s + p.Sx, 0);
+	const sy = pp.Sy - colPolys.reduce((s, p) => s + p.Sy, 0);
+	const csx = Asoil > 1e-9 ? sx / Asoil : pp.cx;
+	const csy = Asoil > 1e-9 ? sy / Asoil : pp.cy;
+	if (hSoil > 0) {
+		weights.push({
+			name: "Relleno sobre la zapata",
+			W: inp.gammaS * hSoil * Asoil,
+			x: csx,
+			y: csy
+		});
+		weights.push({
+			name: "Columnas enterradas",
+			W: inp.gammaC * hSoil * Acol,
+			x: Acol > 0 ? colPolys.reduce((s, p) => s + p.Sx, 0) / Acol : pp.cx,
+			y: Acol > 0 ? colPolys.reduce((s, p) => s + p.Sy, 0) / Acol : pp.cy
+		});
+	}
+	if (inp.surcharge > 0) weights.push({
+		name: "Sobrecarga en el terreno",
+		W: inp.surcharge * Asoil,
+		x: csx,
+		y: csy
+	});
+	let Pcol = 0, Vx = 0, Vy = 0, Qx = 0, Qy = 0;
+	for (const c of cols) {
+		Pcol += c.P;
+		Vx += c.Vx;
+		Vy += c.Vy;
+		Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
+		Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
+	}
+	let Wtot = 0;
+	for (const w of weights) {
+		Wtot += w.W;
+		Qx += w.W * w.x;
+		Qy += w.W * w.y;
+	}
+	const Ptot = Pcol + Wtot;
+	const sol = solvePressure(poly, Ptot, Qx, Qy);
+	const qaAllow = inp.qa * combo.qaFactor;
+	const H = Math.hypot(Vx, Vy);
+	const ex = Ptot > 0 ? Qx / Ptot - pp.cx : 0;
+	const ey = Ptot > 0 ? Qy / Ptot - pp.cy : 0;
+	const FSsl = H < 1e-9 ? Infinity : (inp.mu * Math.max(Ptot, 0) + inp.adhesion * (sol.ok ? sol.contactArea : 0)) / H;
+	const ot = overturning(poly, cols, weights, inp.Df, Ptot > 0 ? {
+		x: ex,
+		y: ey
+	} : null);
+	const { FSot, tipDir } = ot;
+	const pressureOk = sol.ok && sol.qmax <= qaAllow + 1e-9;
+	const reqSL = combo.fsSliding ?? inp.fsSliding;
+	const reqOT = combo.fsOverturning ?? inp.fsOverturning;
+	const slidingOk = FSsl >= reqSL - 1e-9;
+	const overturningOk = FSot >= reqOT - 1e-9;
+	return {
+		combo,
+		cols,
+		weights,
+		Pcol,
+		Wtot,
+		Ptot,
+		Vx,
+		Vy,
+		H,
+		Qx,
+		Qy,
+		ex,
+		ey,
+		sol,
+		qaAllow,
+		ratio: sol.ok ? sol.qmax / qaAllow : Infinity,
+		FSsl,
+		FSot,
+		reqSL,
+		reqOT,
+		pressureOk,
+		slidingOk,
+		overturningOk,
+		ok: pressureOk && slidingOk && overturningOk,
+		tipDir,
+		Mres: ot.Mres,
+		Mot: ot.Mot
+	};
+}
+function sectionForce(poly, plane, loads, dir, pos, side, Df, wDown = 0) {
+	const sgn = side === "izq" ? 1 : -1;
+	let part;
+	if (dir === "x") part = side === "izq" ? clipHalfPlane(poly, -1, 0, pos) : clipHalfPlane(poly, 1, 0, -pos);
+	else part = side === "izq" ? clipHalfPlane(poly, 0, -1, pos) : clipHalfPlane(poly, 0, 1, -pos);
+	const I = integratePlane(clipHalfPlane(part, plane.a, plane.b, plane.q0), plane.q0, plane.a, plane.b);
+	const Iw = integratePlane(part, wDown, 0, 0);
+	const F = I.F - Iw.F;
+	const coordSum = dir === "x" ? I.Qx - Iw.Qx : I.Qy - Iw.Qy;
+	let Mup = sgn * (F * pos - coordSum);
+	let Vup = F;
+	let Mdown = 0;
+	let hasCols = false;
+	for (const c of loads) {
+		const cc = dir === "x" ? c.col.x : c.col.y;
+		if (!(side === "izq" ? cc <= pos : cc >= pos)) continue;
+		hasCols = true;
+		const mom = dir === "x" ? c.My + c.Vx * Df : c.Mx + c.Vy * Df;
+		Mdown += c.P * sgn * (pos - cc) - sgn * mom;
+		Vup -= c.P;
+	}
+	const bb = bbox(part.length ? part : poly);
+	return {
+		M: Mup - Mdown,
+		V: Vup,
+		chord: chordLength(poly, dir, pos),
+		partMin: dir === "x" ? side === "izq" ? bb.xmin : bb.xmax : side === "izq" ? bb.ymin : bb.ymax,
+		side,
+		hasColumns: hasCols
+	};
+}
+function analyzePunching(inp, poly, ult, col, d) {
+	const cl = ult.cols.find((c) => c.col.id === col.id);
+	const colPoly = columnPoly(col.geom, col.x, col.y);
+	const crit = offsetConvex(ccw(convexHull(colPoly)), d / 2);
+	const per = perimeter(crit);
+	const pieces = samplePolyline(crit, Math.max(per / 800, 1e-4)).filter((p) => pointInPolygon(p, poly));
+	const bo = pieces.reduce((s, p) => s + p.len, 0);
+	const bbCol = bbox(colPoly);
+	const cw = bbCol.xmax - bbCol.xmin;
+	const ch = bbCol.ymax - bbCol.ymin;
+	const beta = Math.max(cw, ch) / Math.max(Math.min(cw, ch), 1e-9);
+	const empty = {
+		col,
+		comboName: ult.combo.name,
+		d,
+		critical: crit,
+		bo,
+		Ac: bo * d,
+		centroid: {
+			x: col.x,
+			y: col.y
+		},
+		alphaS: 40,
+		beta,
+		Pu: cl.P,
+		Fq: 0,
+		Vu: 0,
+		MxU: 0,
+		MyU: 0,
+		gammaVx: 0,
+		gammaVy: 0,
+		vuMax: 0,
+		vuAt: {
+			x: col.x,
+			y: col.y
+		},
+		vc: 0,
+		vcA: 0,
+		vcB: 0,
+		vcC: 0,
+		phiVc: 0,
+		ratio: 0,
+		ok: true,
+		applicable: false,
+		openSides: 0,
+		bearingOk: true,
+		bearingRatio: 0,
+		dowelAs: 0
+	};
+	if (!ult.sol.ok || cl.P <= 0 || bo < .1 * per) return empty;
+	const region = clipByConvex(poly, crit);
+	const Iq0 = integratePlane(clipHalfPlane(region, ult.sol.plane.a, ult.sol.plane.b, ult.sol.plane.q0), ult.sol.plane.q0, ult.sol.plane.a, ult.sol.plane.b);
+	const Iw = integratePlane(region, ult.wu, 0, 0);
+	const Iq = {
+		F: Iq0.F - Iw.F,
+		Qx: Iq0.Qx - Iw.Qx,
+		Qy: Iq0.Qy - Iw.Qy
+	};
+	const Vu = cl.P - Iq.F;
+	if (Vu <= 0) return {
+		...empty,
+		Fq: Iq.F,
+		bo,
+		Ac: bo * d,
+		applicable: true
+	};
+	const Ac = bo * d;
+	let sx = 0, sy = 0;
+	for (const p of pieces) {
+		sx += p.x * p.len * d;
+		sy += p.y * p.len * d;
+	}
+	const cx = sx / Ac;
+	const cy = sy / Ac;
+	let Ix = 0, Iy = 0, Ixy = 0;
+	for (const p of pieces) {
+		const w = p.len * d;
+		Ix += w * (p.y - cy) ** 2;
+		Iy += w * (p.x - cx) ** 2;
+		Ixy += w * (p.x - cx) * (p.y - cy);
+	}
+	const Mxu = cl.Mx + cl.Vy * inp.Df + cl.P * (col.y - cy) - (Iq.Qy - Iq.F * cy);
+	const Myu = cl.My + cl.Vx * inp.Df + cl.P * (col.x - cx) - (Iq.Qx - Iq.F * cx);
+	const bb = bbox(pieces.map((p) => ({
+		x: p.x,
+		y: p.y
+	})));
+	const bx = bb.xmax - bb.xmin;
+	const by = bb.ymax - bb.ymin;
+	const gv = (b1, b2) => 1 - 1 / (1 + 2 / 3 * Math.sqrt(b1 / Math.max(b2, 1e-9)));
+	const gVx = gv(by, bx);
+	const gVy = gv(bx, by);
+	const M1 = gVx * Mxu;
+	const M2 = gVy * Myu;
+	const det = Ix * Iy - Ixy * Ixy;
+	let a = 0, b = 0;
+	if (Math.abs(det) > 1e-18) {
+		a = (M1 * -Ixy + M2 * Ix) / (-(Ixy * Ixy) + Ix * Iy);
+		b = (M1 * Iy - M2 * Ixy) / (Ix * Iy - Ixy * Ixy);
+	}
+	const v0 = Vu / Ac;
+	let vmax = -Infinity;
+	let vAt = {
+		x: col.x,
+		y: col.y
+	};
+	for (const p of pieces) {
+		const v = v0 + a * (p.x - cx) + b * (p.y - cy);
+		if (v > vmax) {
+			vmax = v;
+			vAt = {
+				x: p.x,
+				y: p.y
+			};
+		}
+	}
+	vmax /= 1e3;
+	let openSides = 0;
+	const cbb = bbCol;
+	const probes = [
+		{
+			x: (cbb.xmin + cbb.xmax) / 2,
+			y: cbb.ymin - d / 2
+		},
+		{
+			x: (cbb.xmin + cbb.xmax) / 2,
+			y: cbb.ymax + d / 2
+		},
+		{
+			x: cbb.xmin - d / 2,
+			y: (cbb.ymin + cbb.ymax) / 2
+		},
+		{
+			x: cbb.xmax + d / 2,
+			y: (cbb.ymin + cbb.ymax) / 2
+		}
+	];
+	for (const pr of probes) if (!pointInPolygon(pr, poly)) openSides++;
+	const alphaS = openSides === 0 ? 40 : openSides === 1 ? 30 : 20;
+	const cap = punchingVc(beta, alphaS, bo, d, inp.fc, inp.code, inp.lambda);
+	const phiVc = PHI_SHEAR * cap.vc;
+	const A1 = polyProps(colPoly).A;
+	const bearing = PHI_BEARING * .85 * inp.fc * A1 * 1e3;
+	const bearingRatio = cl.P / bearing;
+	return {
+		col,
+		comboName: ult.combo.name,
+		d,
+		critical: crit,
+		bo,
+		Ac,
+		centroid: {
+			x: cx,
+			y: cy
+		},
+		alphaS,
+		beta,
+		Pu: cl.P,
+		Fq: Iq.F,
+		Vu,
+		MxU: Mxu,
+		MyU: Myu,
+		gammaVx: gVx,
+		gammaVy: gVy,
+		vuMax: vmax,
+		vuAt: vAt,
+		vc: cap.vc,
+		vcA: cap.vcA,
+		vcB: cap.vcB,
+		vcC: cap.vcC,
+		phiVc,
+		ratio: vmax / phiVc,
+		ok: vmax <= phiVc + 1e-9,
+		applicable: true,
+		openSides,
+		bearingOk: bearingRatio <= 1,
+		bearingRatio,
+		dowelAs: .005 * A1 * 1e4
+	};
+}
+function analyzeFooting(inp) {
+	const inputErrors = validateFooting(inp);
+	const poly = ccw(inp.vertices);
+	const pp = polyProps(poly);
+	const bb = bbox(poly);
+	const { dx, dy, barX, barY } = effectiveDepths(inp);
+	const top = effectiveDepthsTop(inp);
+	const dAvg = (dx + dy) / 2;
+	const warnings = [];
+	const serviceCombos = inp.combos.filter((c) => c.kind === "service");
+	const ultimateCombos = inp.combos.filter((c) => c.kind === "ultimate");
+	const service = serviceCombos.map((c) => analyzeService(inp, poly, c));
+	const hSoilU = Math.max(inp.Df - inp.h, 0);
+	const ultimate = ultimateCombos.map((combo) => {
+		const cols = inp.columns.map((col) => ({
+			col,
+			...combineLoad(col, combo, inp.loadMode)
+		}));
+		const fD = isFinite(combo.D) && combo.D > 0 ? combo.D : .9;
+		const fL = isFinite(combo.L) ? Math.max(combo.L, 0) : 0;
+		const wu = fD * (inp.gammaC * inp.h + inp.gammaS * hSoilU) + fL * Math.max(inp.surcharge, 0);
+		const Wu = wu * pp.A;
+		let Pu = 0, Qx = Wu * pp.cx, Qy = Wu * pp.cy;
+		for (const c of cols) {
+			Pu += c.P;
+			Qx += c.P * c.col.x + c.My + c.Vx * inp.Df;
+			Qy += c.P * c.col.y + c.Mx + c.Vy * inp.Df;
+		}
+		const sol = solvePressure(poly, Pu + Wu, Qx, Qy);
+		let note;
+		if (!sol.ok) note = sol.reason === "fuera" ? "La resultante total mayorada cae fuera de la zapata (vuelco): no se puede verificar el diseño estructural con esta combinación." : sol.reason === "tension" ? "Carga neta mayorada de tracción (levantamiento): la zapata no tiene contacto con el suelo." : "Sin presión de contacto.";
+		return {
+			combo,
+			cols,
+			Pu,
+			wu,
+			Wu,
+			sol,
+			usable: sol.ok,
+			note
+		};
+	});
+	for (const u of ultimate) if (!u.usable) warnings.push(`Combinación ${u.combo.name}: ${u.note}`);
+	const boxes = inp.columns.map((c) => columnSectionBox(c));
+	Math.max(bb.xmax - bb.xmin, bb.ymax - bb.ymin);
+	const N = 240;
+	const flex = {
+		x: null,
+		y: null
+	};
+	const flexTop = {
+		x: null,
+		y: null
+	};
+	const hogging = [];
+	const shear = {
+		x: null,
+		y: null
+	};
+	const dirInfo = (dir) => ({
+		d: dir === "x" ? dx : dy,
+		bar: dir === "x" ? barX : barY,
+		lo: dir === "x" ? bb.xmin : bb.ymin,
+		hi: dir === "x" ? bb.xmax : bb.ymax,
+		intervals: boxes.map((b) => dir === "x" ? [b.xmin, b.xmax] : [b.ymin, b.ymax])
+	});
+	const usableU = ultimate.filter((u) => u.usable);
+	const maxChord = {
+		x: 0,
+		y: 0
+	};
+	for (const dir of ["x", "y"]) {
+		const info = dirInfo(dir);
+		for (let i = 1; i < N; i++) maxChord[dir] = Math.max(maxChord[dir], chordLength(poly, dir, info.lo + (info.hi - info.lo) * i / N));
+	}
+	for (const dir of ["x", "y"]) {
+		const info = dirInfo(dir);
+		const dd = info.d;
+		const flexPos = [];
+		for (let i = 1; i < N; i++) {
+			const p = info.lo + (info.hi - info.lo) * i / N;
+			if (info.intervals.some(([a, b]) => p > a + 1e-9 && p < b - 1e-9)) continue;
+			flexPos.push(p);
+		}
+		for (const [a, b] of info.intervals) flexPos.push(a, b);
+		flexPos.sort((p, q) => p - q);
+		const shearPos = [];
+		for (let i = 1; i < N; i++) {
+			const p = info.lo + (info.hi - info.lo) * i / N;
+			if (info.intervals.some(([a, b]) => p > a - dd + 1e-9 && p < b + dd - 1e-9)) continue;
+			shearPos.push(p);
+		}
+		for (const [a, b] of info.intervals) shearPos.push(a - dd, b + dd);
+		let bestSag = null;
+		let bestHog = null;
+		let bestShear = null;
+		const mAbsByCombo = [];
+		const ddT = dir === "x" ? top.dx : top.dy;
+		const barT = dir === "x" ? top.barX : top.barY;
+		for (const u of usableU) {
+			let peak = 0;
+			for (const p of flexPos) {
+				const ch = chordLength(poly, dir, p);
+				if (ch < .05 * maxChord[dir]) continue;
+				let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df, u.wu);
+				if (sf.hasColumns) {
+					const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, "der", inp.Df, u.wu);
+					if (!alt.hasColumns) sf = alt;
+				}
+				const Mu = Math.abs(sf.M);
+				peak = Math.max(peak, Mu / ch);
+				const hog = sf.M < 0;
+				const fr = flexureAs(Mu, ch, hog ? ddT : dd, inp.fc, inp.fy);
+				const asPm = isFinite(fr.As) ? fr.As / ch : 1e9;
+				const cur = hog ? bestHog : bestSag;
+				if (!cur || asPm > cur.asPm + 1e-12 || Math.abs(asPm - cur.asPm) < 1e-12 && Mu > cur.Mu) {
+					const nb = {
+						asPm,
+						u,
+						pos: p,
+						sf,
+						Mu
+					};
+					if (hog) bestHog = nb;
+					else bestSag = nb;
+				}
+			}
+			mAbsByCombo.push({
+				u,
+				peak
+			});
+		}
+		const peakU = [...mAbsByCombo].sort((p, q) => q.peak - p.peak)[0]?.u ?? usableU[0];
+		const diagram = {
+			pos: [],
+			M: [],
+			V: [],
+			chord: []
+		};
+		if (peakU) for (let i = 0; i <= 120; i++) {
+			const p = info.lo + (info.hi - info.lo) * i / 120;
+			const sfa = sectionForce(poly, peakU.sol.plane, peakU.cols, dir, p, "izq", inp.Df, peakU.wu);
+			diagram.pos.push(p);
+			diagram.M.push(sfa.M);
+			diagram.V.push(sfa.V);
+			diagram.chord.push(sfa.chord);
+		}
+		const diagramAll = usableU.map((u) => {
+			const NP = 160;
+			const pos = [];
+			const M = [];
+			const V = [];
+			const at = (p) => sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df, u.wu);
+			const ends = info.intervals.map(([a, b]) => ({
+				a,
+				b,
+				fa: at(a),
+				fb: at(b)
+			}));
+			for (let i = 0; i <= NP; i++) {
+				const p = info.lo + (info.hi - info.lo) * i / NP;
+				const inside = ends.find((e) => p > e.a + 1e-9 && p < e.b - 1e-9);
+				pos.push(p);
+				if (inside) {
+					const t = (p - inside.a) / Math.max(inside.b - inside.a, 1e-9);
+					M.push(inside.fa.M + (inside.fb.M - inside.fa.M) * t);
+					V.push(inside.fa.V + (inside.fb.V - inside.fa.V) * t);
+				} else {
+					const r = at(p);
+					M.push(r.M);
+					V.push(r.V);
+				}
+			}
+			return {
+				name: u.combo.name,
+				pos,
+				M,
+				V
+			};
+		});
+		const designDir = (bf, bar, dUse, face) => {
+			if (!peakU) return null;
+			const b0 = bf ?? {
+				asPm: 0,
+				u: peakU,
+				pos: (info.lo + info.hi) / 2,
+				sf: {
+					M: 0,
+					V: 0,
+					chord: maxChord[dir],
+					partMin: info.lo,
+					side: "izq",
+					hasColumns: true
+				},
+				Mu: 0
+			};
+			const ch = b0.sf.chord;
+			const fr = flexureAs(b0.Mu, ch, dUse, inp.fc, inp.fy);
+			const asMin = rhoMinSlab(inp.fy) * 1 * inp.h * 1e4;
+			const asReq = isFinite(fr.As) ? fr.As / ch : Infinity;
+			const asDes = Math.max(isFinite(asReq) ? asReq : 0, asMin);
+			const sMaxF = Math.min(3 * inp.h, .45);
+			let det = chooseSpacing(asDes, bar, sMaxF);
+			if (inp.manual.on) {
+				const mS = face === "inferior" ? dir === "x" ? inp.manual.sBotX : inp.manual.sBotY : dir === "x" ? inp.manual.sTopX : inp.manual.sTopY;
+				det = {
+					text: `${bar.id} @ ${(mS * 100).toFixed(1).replace(/\.0$/, "")} cm`,
+					spacing: mS,
+					asProv: bar.area / mS,
+					ok: mS <= sMaxF + 1e-9,
+					note: mS > sMaxF + 1e-9 ? `Separación mayor que ${(sMaxF * 100).toFixed(0)} cm.` : void 0
+				};
+			}
+			const phiMn = flexureCapacity(det.asProv * ch, ch, dUse, inp.fc, inp.fy);
+			const side = b0.sf.hasColumns ? "int" : b0.sf.side;
+			const ldReq = developmentLength(bar.db, inp.fy, inp.fc, { lambda: inp.lambda });
+			const ldAvail = side === "int" ? Infinity : Math.abs(b0.pos - b0.sf.partMin) - inp.cover;
+			return {
+				dir,
+				d: dUse,
+				bar,
+				comboName: b0.u.combo.name,
+				pos: b0.pos,
+				side,
+				Mu: b0.Mu,
+				face,
+				chord: ch,
+				AsReq: asReq,
+				AsMin: asMin,
+				AsDesign: asDes,
+				det,
+				phiMn,
+				rho: fr.rho,
+				cOverD: fr.cOverD,
+				sectionOk: fr.ok && isFinite(fr.As) && det.asProv + 1e-9 >= asMin && det.ok,
+				ratio: phiMn > 0 ? b0.Mu / phiMn : Infinity,
+				ldReq,
+				ldAvail,
+				hookNeeded: ldAvail < ldReq,
+				hookLen: hookDevelopment(bar.db, inp.fy, inp.fc, inp.lambda),
+				diagram,
+				diagramAll,
+				colIntervals: info.intervals,
+				steelVolume: det.asProv * 1e-4 * pp.A
+			};
+		};
+		flex[dir] = designDir(bestSag, info.bar, dd, "inferior");
+		if (inp.topSteel) flexTop[dir] = designDir(bestHog, barT, ddT, "superior");
+		else if (bestHog) {
+			const hg = bestHog;
+			const capPlain = .252 * inp.lambda * Math.sqrt(inp.fc) * (hg.sf.chord * inp.h * inp.h / 6) * 1e3;
+			hogging.push({
+				dir,
+				Mu: hg.Mu,
+				capPlain,
+				comboName: hg.u.combo.name
+			});
+		}
+		const asProvPm = flex[dir] ? flex[dir].det.asProv : rhoMinSlab(inp.fy) * inp.h * 1e4;
+		for (const u of usableU) for (const p of shearPos) {
+			if (p <= info.lo + 1e-6 || p >= info.hi - 1e-6) continue;
+			const ch = chordLength(poly, dir, p);
+			if (ch < .05 * maxChord[dir]) continue;
+			let sf = sectionForce(poly, u.sol.plane, u.cols, dir, p, "izq", inp.Df, u.wu);
+			if (sf.hasColumns) {
+				const alt = sectionForce(poly, u.sol.plane, u.cols, dir, p, "der", inp.Df, u.wu);
+				if (!alt.hasColumns) sf = alt;
+			}
+			const Vu = Math.abs(sf.V);
+			const rhoW = asProvPm * 1e-4 / dd;
+			const key = Vu / (PHI_SHEAR * oneWayVc(ch, dd, inp.fc, rhoW, inp.code, inp.lambda).Vc);
+			if (!bestShear || key > bestShear.ratioKey) bestShear = {
+				ratioKey: key,
+				u,
+				pos: p,
+				sf,
+				Vu
+			};
+		}
+		if (bestShear) {
+			const bs = bestShear;
+			const rhoW = asProvPm * 1e-4 / dd;
+			const cap = oneWayVc(bs.sf.chord, dd, inp.fc, rhoW, inp.code, inp.lambda);
+			shear[dir] = {
+				dir,
+				d: dd,
+				comboName: bs.u.combo.name,
+				pos: bs.pos,
+				Vu: bs.Vu,
+				bw: bs.sf.chord,
+				Vc: cap.Vc,
+				phiVc: PHI_SHEAR * cap.Vc,
+				ratio: bs.ratioKey,
+				formula: cap.formula,
+				ok: bs.ratioKey <= 1 + 1e-9
+			};
+		}
+	}
+	const punching = [];
+	for (const col of inp.columns) {
+		let worst = null;
+		for (const u of usableU) {
+			const r = analyzePunching(inp, poly, u, col, dAvg);
+			if (!worst || r.applicable && r.ratio > worst.ratio || !worst.applicable && r.applicable) worst = r;
+		}
+		if (worst) punching.push(worst);
+	}
+	const checks = [];
+	if (inputErrors.length) {
+		checks.push({
+			name: INPUT_CHECK,
+			ratio: Infinity,
+			ok: false,
+			detail: inputErrors.join(" ")
+		});
+		warnings.unshift(...inputErrors.map((m) => `Dato no válido: ${m}`));
+	}
+	const govPressure = service.filter((s) => s.sol.ok).sort((a, b) => b.ratio - a.ratio)[0] ?? null;
+	const failedSol = service.find((s) => !s.sol.ok);
+	if (failedSol) warnings.push(`Servicio ${failedSol.combo.name}: sin equilibrio de presiones (${failedSol.sol.reason ?? "inestable"}).`);
+	if (govPressure) checks.push({
+		name: "Presión máxima en el suelo",
+		ratio: govPressure.ratio,
+		ok: govPressure.pressureOk,
+		detail: govPressure.combo.name
+	});
+	const worstSl = service.filter((s) => isFinite(s.FSsl)).sort((a, b) => b.reqSL / b.FSsl - a.reqSL / a.FSsl)[0];
+	if (worstSl) checks.push({
+		name: "Deslizamiento",
+		ratio: worstSl.reqSL / worstSl.FSsl,
+		ok: worstSl.slidingOk,
+		detail: `${worstSl.combo.name}: FS = ${worstSl.FSsl.toFixed(2)} (mín. ${worstSl.reqSL})`
+	});
+	const worstOt = service.filter((s) => isFinite(s.FSot)).sort((a, b) => b.reqOT / b.FSot - a.reqOT / a.FSot)[0];
+	if (worstOt) checks.push({
+		name: "Volcamiento",
+		ratio: worstOt.reqOT / worstOt.FSot,
+		ok: worstOt.overturningOk,
+		detail: `${worstOt.combo.name}: FS = ${worstOt.FSot.toFixed(2)} (mín. ${worstOt.reqOT})`
+	});
+	for (const dir of ["x", "y"]) {
+		const f = flex[dir];
+		if (f) checks.push({
+			name: `Flexión dirección ${dir.toUpperCase()}`,
+			ratio: f.ratio,
+			ok: f.sectionOk && f.ratio <= 1 + 1e-9,
+			detail: f.comboName
+		});
+		const s = shear[dir];
+		if (s) checks.push({
+			name: `Cortante en una dirección (${dir.toUpperCase()})`,
+			ratio: s.ratio,
+			ok: s.ok,
+			detail: s.comboName
+		});
+	}
+	for (const dir of ["x", "y"]) {
+		const t = dir === "x" ? flexTop.x : flexTop.y;
+		if (t && t.Mu > 0) checks.push({
+			name: `Flexión superior dirección ${dir.toUpperCase()}`,
+			ratio: t.ratio,
+			ok: t.sectionOk && t.ratio <= 1 + 1e-9,
+			detail: t.comboName
+		});
+	}
+	for (const h of hogging) {
+		const ratio = h.Mu / Math.max(h.capPlain, 1e-9);
+		if (ratio > .02) checks.push({
+			name: `Momento negativo ${h.dir.toUpperCase()} sin acero superior`,
+			ratio,
+			ok: ratio <= 1,
+			detail: `Mu = ${h.Mu.toFixed(1)} kN·m (${h.comboName}); activar la parrilla superior`
+		});
+	}
+	for (const p of punching) {
+		if (p.applicable) checks.push({
+			name: `Punzonamiento ${p.col.name}`,
+			ratio: p.ratio,
+			ok: p.ok,
+			detail: p.comboName
+		});
+		if (p.applicable && !p.bearingOk) warnings.push(`${p.col.name}: aplastamiento columna-zapata supera φ·0.85·f′c·A₁; verificar con pedestal o A₂/A₁.`);
+	}
+	const badS = service.filter((s) => !s.sol.ok);
+	if (badS.length) checks.push({
+		name: "Combinaciones de servicio sin equilibrio",
+		ratio: Infinity,
+		ok: false,
+		detail: `${badS.map((s) => s.combo.name).join(", ")}: la resultante cae fuera de la zapata o hay levantamiento total`
+	});
+	const badU = ultimate.filter((u) => !u.usable);
+	if (badU.length) checks.push({
+		name: "Combinaciones últimas sin verificar",
+		ratio: Infinity,
+		ok: false,
+		detail: `${badU.map((u) => u.combo.name).join(", ")}: sin presión de contacto en equilibrio; el diseño estructural no cubre estas combinaciones`
+	});
+	const thicknessOk = dAvg >= .15;
+	if (!thicknessOk) warnings.push("d < 150 mm: ACI 318 exige al menos 150 mm sobre el refuerzo inferior en zapatas sobre suelo.");
+	for (const dir of ["x", "y"]) {
+		const f = flex[dir];
+		if (f && f.hookNeeded) warnings.push(`Dirección ${dir.toUpperCase()}: longitud de desarrollo disponible (${f.ldAvail.toFixed(2)} m) menor que la requerida (${f.ldReq.toFixed(2)} m); usar ganchos estándar.`);
+		if (f && !f.det.ok) warnings.push(`Dirección ${dir.toUpperCase()}: ${f.det.note}`);
+	}
+	if (!service.length) warnings.push("No hay combinaciones de servicio definidas.");
+	if (!ultimate.length) warnings.push("No hay combinaciones últimas definidas: no se puede diseñar el refuerzo.");
+	const steelKg = 7850 * ((flex.x?.steelVolume ?? 0) + (flex.y?.steelVolume ?? 0) + (flexTop.x?.steelVolume ?? 0) + (flexTop.y?.steelVolume ?? 0));
+	return {
+		area: pp.A,
+		centroid: {
+			x: pp.cx,
+			y: pp.cy
+		},
+		Ix: pp.Ix,
+		Iy: pp.Iy,
+		Ixy: pp.Ixy,
+		bbox: bb,
+		dx,
+		dy,
+		dAvg,
+		service,
+		ultimate,
+		flexX: flex.x,
+		flexY: flex.y,
+		flexTopX: flexTop.x,
+		flexTopY: flexTop.y,
+		hogging,
+		shearX: shear.x,
+		shearY: shear.y,
+		punching,
+		govService: govPressure,
+		govPressure,
+		concreteVolume: pp.A * inp.h,
+		steelKg,
+		warnings,
+		checks,
+		ok: checks.every((c) => c.ok) && thicknessOk,
+		thicknessOk
+	};
+}
+/** Búsqueda del menor espesor (múltiplos de 5 cm) que cumple todas las verificaciones. */
+function findMinThickness(inp, hMax = 2.5) {
+	for (let h = .3; h <= hMax + 1e-9; h += .05) {
+		const r = analyzeFooting({
+			...inp,
+			h: +h.toFixed(3)
+		});
+		if (r.checks.filter((c) => /Punz|Cortante|Flexi/.test(c.name)).every((c) => c.ok) && r.thicknessOk) return +h.toFixed(3);
+	}
+	return null;
+}
+// src/core/footingAuto.ts
+var up = (v, step = .05) => Math.ceil(v / step - 1e-9) * step;
+function stabilityOk(inp) {
+	const c = analyzeFooting(inp).checks.filter((k) => /Presión|Desliz|Volc/.test(k.name));
+	return c.length > 0 && c.every((k) => k.ok);
+}
+/**
+* Dimensiona la zapata: rectángulo con la proporción de la columna que cumple presión, deslizamiento y volcamiento;
+* espesor mínimo que cumple cortante, punzonamiento y flexión; y barra con separación factible.
+* La columna se coloca en el centroide; luego el usuario puede ajustar espesor, dimensiones y acero.
+*/
+function autoSizeFooting(inp0) {
+	let inp = {
+		...inp0,
+		manual: {
+			...inp0.manual,
+			on: false
+		},
+		topSteel: inp0.topSteel
+	};
+	if (!inp.columns.length) return {
+		input: inp,
+		ok: false,
+		note: "No hay columnas."
+	};
+	if (inp.columns.length > 1) return {
+		input: inp,
+		ok: false,
+		note: "El dimensionamiento automático aplica a zapatas de una sola columna."
+	};
+	const col = inp.columns[0];
+	const bb = bbox(columnPoly(col.geom, 0, 0));
+	const cw = bb.xmax - bb.xmin;
+	const ch = bb.ymax - bb.ymin;
+	const aspect = Math.min(Math.max(Math.max(cw, ch) / Math.max(Math.min(cw, ch), 1e-6), 1), 2);
+	const longX = cw >= ch;
+	const r0 = analyzeFooting({
+		...inp,
+		vertices: footingPresetPoly("rect", {
+			...defaultPresetParams(),
+			B: 3,
+			L: 3
+		}),
+		columns: [{
+			...col,
+			x: 0,
+			y: 0
+		}]
+	});
+	const A0 = 1.15 * Math.max(...r0.service.map((s) => s.Pcol / Math.max(s.combo.qaFactor, 1)), 1) / Math.max(inp.qa, 20);
+	const make = (A, hh) => {
+		const a = Math.sqrt(A * aspect);
+		const b2 = A / a;
+		const L1 = Math.max(up(a), up(cw + .3));
+		const L2 = Math.max(up(b2), up(ch + .3), .6);
+		const B = longX ? L1 : L2;
+		const L = longX ? L2 : L1;
+		const pp = {
+			...defaultPresetParams(),
+			B,
+			L
+		};
+		return {
+			...inp,
+			preset: "rect",
+			presetParams: pp,
+			vertices: footingPresetPoly("rect", pp),
+			columns: [{
+				...col,
+				x: 0,
+				y: 0
+			}],
+			h: hh
+		};
+	};
+	let A = A0;
+	let h = Math.max(inp.h, .45);
+	let cur = make(A, h);
+	for (let pass = 0; pass < 3; pass++) {
+		let it = 0;
+		cur = make(A, h);
+		while (!stabilityOk(cur) && it < 80) {
+			A *= 1.05;
+			cur = make(A, h);
+			it++;
+		}
+		const hMin = findMinThickness(cur, 3) ?? h;
+		const hNew = Math.max(hMin, .4);
+		if (Math.abs(hNew - h) < 1e-6 && pass > 0) break;
+		h = hNew;
+	}
+	cur = {
+		...make(A, h),
+		h
+	};
+	const bars = barList(cur.barSystem);
+	const order = cur.barSystem === "astm" ? [
+		"#5",
+		"#6",
+		"#7",
+		"#8",
+		"#9"
+	] : [
+		"12",
+		"16",
+		"20",
+		"25",
+		"32"
+	].map((d) => `Ø${d}`);
+	for (const id of order) {
+		if (!bars.some((b) => b.id === id)) continue;
+		const t = {
+			...cur,
+			barX: id,
+			barY: id,
+			barTopX: id,
+			barTopY: id
+		};
+		const r = analyzeFooting(t);
+		if ((r.flexX?.det.ok ?? true) && (r.flexY?.det.ok ?? true) && (!t.topSteel || (r.flexTopX?.det.ok ?? true) && (r.flexTopY?.det.ok ?? true))) {
+			cur = t;
+			break;
+		}
+		cur = t;
+	}
+	const fin = analyzeFooting(cur);
+	return {
+		input: cur,
+		ok: fin.ok,
+		note: fin.ok ? "Cumple todas las verificaciones." : `No cumple: ${fin.checks.filter((c) => !c.ok).map((c) => c.name).join(", ") || "revisar"}`
+	};
+}
 // src/core/earth.ts
 var rad = (d) => d * Math.PI / 180;
 var GAMMA_W$1 = 9.81;
@@ -24711,7 +25728,7 @@ function counterfortDesign(g, uls) {
 	}
 	const sw = stemSlab[0];
 	const stemVu = sw.wu * (Ls / 2 - sw.d);
-	const stemCapVc = mas ? masonryVn(1, sw.d, Math.max(sw.MuNeg, 1e-6), Math.max(stemVu, 1e-6), m.fm) : oneWayVc(1, sw.d, m.fc, .003, "ACI318_14", m.lambda).Vc;
+	const stemCapVc = mas ? masonryVn(1, sw.d, Math.max(sw.MuNeg, 1e-6), Math.max(stemVu, 1e-6), m.fm) : oneWayVc(1, sw.d, m.fc, sw.AsNeg * 1e-4 / Math.max(sw.d, 1e-6), m.code, m.lambda).Vc;
 	const stemShear = {
 		Vu: stemVu,
 		phiVc: phiV * stemCapVc,
@@ -25670,6 +26687,23 @@ var res0h = (g) => g.hb * 1e4;
 /** Análisis con piscina: se evalúan las condiciones vacía y llena y se combinan las verificaciones. */
 function analyzeWall(input, view = "llena") {
 	const inp0 = normalizeWall$1(input);
+	const errs = validateWall(inp0);
+	const r = analyzeWallStates(inp0, view);
+	if (!errs.length) return r;
+	return {
+		...r,
+		checks: [{
+			group: "Estabilidad",
+			name: INPUT_CHECK,
+			ratio: Infinity,
+			ok: false,
+			detail: errs.join(" ")
+		}, ...r.checks],
+		warnings: [...errs.map((m) => `Dato no válido: ${m}`), ...r.warnings],
+		ok: false
+	};
+}
+function analyzeWallStates(inp0, view) {
 	if (!inp0.pool.on || !canPool(inp0.type)) return analyzeWallCore({
 		...inp0,
 		poolDepth: 0
@@ -26084,597 +27118,6 @@ function analyzeWallCore(input) {
 		concreteVolume,
 		weightWall
 	};
-}
-// src/core/pileTypes.ts
-var PILE_KINDS = [
-	{
-		id: "concrete",
-		label: "Pilote de concreto reforzado"
-	},
-	{
-		id: "pipe",
-		label: "Pilote de acero (tubo)"
-	},
-	{
-		id: "hpile",
-		label: "Pilote de acero (perfil H)"
-	}
-];
-/** Perfiles HP (AISC). Dimensiones en pulgadas: d, bf, tw, tf. Las propiedades se calculan sin filetes. */
-var HP_SHAPES = [
-	{
-		id: "HP10x42",
-		d: 9.7,
-		bf: 10.1,
-		tw: .415,
-		tf: .42,
-		w: 42
-	},
-	{
-		id: "HP10x57",
-		d: 9.99,
-		bf: 10.2,
-		tw: .565,
-		tf: .565,
-		w: 57
-	},
-	{
-		id: "HP12x53",
-		d: 11.8,
-		bf: 12,
-		tw: .435,
-		tf: .435,
-		w: 53
-	},
-	{
-		id: "HP12x74",
-		d: 12.1,
-		bf: 12.2,
-		tw: .605,
-		tf: .61,
-		w: 74
-	},
-	{
-		id: "HP12x84",
-		d: 12.3,
-		bf: 12.3,
-		tw: .685,
-		tf: .685,
-		w: 84
-	},
-	{
-		id: "HP14x73",
-		d: 13.6,
-		bf: 14.6,
-		tw: .505,
-		tf: .505,
-		w: 73
-	},
-	{
-		id: "HP14x89",
-		d: 13.8,
-		bf: 14.7,
-		tw: .615,
-		tf: .615,
-		w: 89
-	},
-	{
-		id: "HP14x102",
-		d: 14,
-		bf: 14.8,
-		tw: .705,
-		tf: .705,
-		w: 102
-	},
-	{
-		id: "HP14x117",
-		d: 14.2,
-		bf: 14.9,
-		tw: .805,
-		tf: .805,
-		w: 117
-	}
-];
-var CAP_SHAPES = [
-	{
-		id: "rect",
-		label: "Rectangular (ajustado a los pilotes)",
-		auto: true
-	},
-	{
-		id: "miter",
-		label: "Poligonal envolvente (esquinas vivas)",
-		auto: true
-	},
-	{
-		id: "hull",
-		label: "Envolvente redondeado (borde constante)",
-		auto: true
-	},
-	{
-		id: "circle",
-		label: "Circular",
-		auto: true
-	},
-	{
-		id: "ngon",
-		label: "Poligonal regular",
-		auto: true
-	},
-	{
-		id: "L",
-		label: "En L",
-		auto: false
-	},
-	{
-		id: "T",
-		label: "En T",
-		auto: false
-	},
-	{
-		id: "trapezoid",
-		label: "Trapezoidal",
-		auto: false
-	},
-	{
-		id: "triangle",
-		label: "Triangular (definida)",
-		auto: false
-	},
-	{
-		id: "poly",
-		label: "Libre (vértices)",
-		auto: false
-	}
-];
-var ZERO_LOAD = {
-	P: 0,
-	Vx: 0,
-	Vy: 0,
-	Mx: 0,
-	My: 0
-};
-/** Todas las columnas del cabezal: la principal primero. */
-function capColumns(inp) {
-	const c = inp.column;
-	return [{
-		id: "c1",
-		name: c.name || "C1",
-		geom: c.geom,
-		x: c.x,
-		y: c.y
-	}, ...inp.moreColumns ?? []];
-}
-/** Cargas de cada columna (en el orden de capColumns) para una combinación. */
-function comboColumnLoads(inp, cb) {
-	return [{
-		P: cb.P,
-		Vx: cb.Vx,
-		Vy: cb.Vy,
-		Mx: cb.Mx,
-		My: cb.My
-	}, ...(inp.moreColumns ?? []).map((c) => ({
-		...ZERO_LOAD,
-		...cb.extra?.[c.id] ?? {}
-	}))];
-}
-/** Resultante de las cargas de todas las columnas: P, V y momentos respecto al origen en el plano de las cabezas de los pilotes (h = espesor del cabezal). */
-function comboResultant(inp, cb, h) {
-	const cols = capColumns(inp);
-	const L = comboColumnLoads(inp, cb);
-	let P = 0, Vx = 0, Vy = 0, Qx = 0, Qy = 0;
-	L.forEach((l, k) => {
-		P += l.P;
-		Vx += l.Vx;
-		Vy += l.Vy;
-		Qx += l.P * cols[k].x + l.My + l.Vx * h;
-		Qy += l.P * cols[k].y + l.Mx + l.Vy * h;
-	});
-	return {
-		P,
-		Vx,
-		Vy,
-		Qx,
-		Qy
-	};
-}
-function defaultPile(kind = "concrete") {
-	const base = {
-		kind,
-		shape: "circle",
-		D: .5,
-		fc: 28,
-		fy: 420,
-		nBars: 8,
-		bar: "#6",
-		tieBar: "#3",
-		tieS: .1,
-		spiral: true,
-		cover: .075,
-		t: .0095,
-		hp: "HP12x74",
-		Fy: 250,
-		tc: .0015,
-		axis: "weak",
-		studs: 8,
-		install: kind === "concrete" ? "bored" : "driven",
-		plug: false,
-		L: 18,
-		Lu: 0,
-		K: 1,
-		head: "fixed",
-		nh: 5e3,
-		yAllow: .0125
-	};
-	if (kind === "pipe") return {
-		...base,
-		D: .356,
-		t: .0095,
-		Fy: 290
-	};
-	return base;
-}
-function defaultLayers() {
-	const l = (name, thk, kind, p) => ({
-		name,
-		thk,
-		kind,
-		su: 50,
-		alpha: 0,
-		gamma: 9,
-		phi: 32,
-		K: 1,
-		Nq: 0,
-		fsMax: 100,
-		fs: 30,
-		qb: 2e3,
-		Es: 3e4,
-		Cc: 0,
-		e0: .8,
-		qu: 20,
-		rqd: 75,
-		rough: true,
-		jointS: .3,
-		aperture: 1,
-		downdrag: false,
-		N160: 20,
-		FC: 10,
-		liq: false,
-		...p
-	});
-	return [
-		l("Arcilla blanda a media", 6, "cohesive", {
-			su: 40,
-			gamma: 8,
-			Es: 8e3,
-			Cc: .3,
-			e0: 1
-		}),
-		l("Arena densa", 12, "granular", {
-			phi: 34,
-			gamma: 10,
-			K: 1,
-			fsMax: 100,
-			Es: 45e3,
-			N160: 12,
-			FC: 8,
-			liq: true
-		}),
-		l("Arcilla firme bajo la punta", 12, "cohesive", {
-			su: 120,
-			gamma: 9,
-			Es: 25e3,
-			Cc: .15,
-			e0: .7
-		})
-	];
-}
-function defaultCombos() {
-	const s = (id, name, P, Vx, Vy, Mx, My, qaFactor) => ({
-		id,
-		name,
-		kind: "service",
-		P,
-		Vx,
-		Vy,
-		Mx,
-		My,
-		qaFactor,
-		eq: Vx !== 0 || Vy !== 0
-	});
-	const u = (id, name, P, Vx, Vy, Mx, My) => ({
-		id,
-		name,
-		kind: "ultimate",
-		P,
-		Vx,
-		Vy,
-		Mx,
-		My,
-		qaFactor: 1
-	});
-	return [
-		s("S1", "D + L", 1900, 0, 0, 0, 0, 1),
-		s("S2", "D + 0.7E", 1300, 90, 0, 0, 160, 1.33),
-		u("U1", "1.2D + 1.6L", 2700, 0, 0, 0, 0),
-		u("U2", "1.2D + L + E", 2200, 130, 0, 0, 230),
-		u("U3", "0.9D + E", 900, 130, 0, 0, 230)
-	];
-}
-function defaultPileInput(kind = "concrete") {
-	return {
-		name: "Cabezal CP-1",
-		pile: defaultPile(kind),
-		layout: {
-			mode: "grid",
-			nx: 2,
-			ny: 2,
-			sx: 1.5,
-			sy: 1.5,
-			nRing: 6,
-			R: 1.2,
-			center: false,
-			pts: [
-				{
-					x: -.75,
-					y: -.75
-				},
-				{
-					x: .75,
-					y: -.75
-				},
-				{
-					x: .75,
-					y: .75
-				},
-				{
-					x: -.75,
-					y: .75
-				}
-			]
-		},
-		cap: {
-			shape: "rect",
-			cornerR: 0,
-			nSides: 6,
-			preset: {
-				...defaultPresetParams(),
-				B: 3,
-				L: 3,
-				t1: 1.2,
-				t2: 1.2,
-				b2: 1.5,
-				D: 3
-			},
-			vertices: [
-				{
-					x: -1.5,
-					y: -1.5
-				},
-				{
-					x: 1.5,
-					y: -1.5
-				},
-				{
-					x: 1.5,
-					y: 1.5
-				},
-				{
-					x: -1.5,
-					y: 1.5
-				}
-			],
-			dx: 0,
-			dy: 0,
-			h: 1.1,
-			edge: .5,
-			manualSize: false,
-			B: 2.5,
-			L: 2.5,
-			cover: .075,
-			embed: .075,
-			barSystem: "astm",
-			barX: "#8",
-			barY: "#8",
-			lowerLayer: "x",
-			topSteel: false,
-			barTopX: "#5",
-			barTopY: "#5",
-			manual: {
-				on: false,
-				sBotX: .15,
-				sBotY: .15,
-				sTopX: .2,
-				sTopY: .2
-			},
-			fc: 28,
-			fy: 420,
-			lambda: 1,
-			code: "ACI318_14",
-			gammaC: 24,
-			crackMesh: true
-		},
-		column: {
-			geom: {
-				...defaultColumnGeom("rect"),
-				b: .5,
-				h: .5
-			},
-			x: 0,
-			y: 0,
-			name: "C1"
-		},
-		moreColumns: [],
-		geo: {
-			mode: "static",
-			QaC: 700,
-			QaT: 150,
-			FS: 2.5,
-			FSt: 3,
-			etaT: .75,
-			Df: 1.5,
-			qbMax: 5e3,
-			layers: defaultLayers(),
-			groupEff: false,
-			socketQbMob: .5,
-			neutralFrac: .8,
-			sAllow: .025,
-			liqOn: false,
-			gwt: 2,
-			amax: .25,
-			Mw: 7,
-			fsLiq: 1.1,
-			liqResid: 0
-		},
-		combos: defaultCombos()
-	};
-}
-/** Coordenadas de los pilotes (m), respecto al origen del cabezal. */
-function pilePositions(l) {
-	if (l.mode === "custom") return l.pts.map((p) => ({ ...p }));
-	if (l.mode === "ring") {
-		const out = [];
-		for (let i = 0; i < Math.max(l.nRing, 1); i++) {
-			const a = 2 * Math.PI * i / Math.max(l.nRing, 1) + Math.PI / 2;
-			out.push({
-				x: l.R * Math.cos(a),
-				y: l.R * Math.sin(a)
-			});
-		}
-		if (l.center) out.push({
-			x: 0,
-			y: 0
-		});
-		return out;
-	}
-	const out = [];
-	for (let i = 0; i < l.nx; i++) for (let j = 0; j < l.ny; j++) out.push({
-		x: (i - (l.nx - 1) / 2) * l.sx,
-		y: (j - (l.ny - 1) / 2) * l.sy
-	});
-	return out;
-}
-/** Distribuciones usuales para n pilotes con separación s (m). */
-function standardLayout(n, s) {
-	const base = {
-		mode: "custom",
-		nx: 1,
-		ny: 1,
-		sx: s,
-		sy: s,
-		nRing: 6,
-		R: s,
-		center: false,
-		pts: []
-	};
-	const h = s * Math.sqrt(3) / 2;
-	const grid = (nx, ny) => ({
-		...base,
-		mode: "grid",
-		nx,
-		ny
-	});
-	switch (n) {
-		case 1: return grid(1, 1);
-		case 2: return grid(2, 1);
-		case 3: return {
-			...base,
-			pts: [
-				{
-					x: -s / 2,
-					y: -h / 3
-				},
-				{
-					x: s / 2,
-					y: -h / 3
-				},
-				{
-					x: 0,
-					y: 2 * h / 3
-				}
-			]
-		};
-		case 4: return grid(2, 2);
-		case 5: return {
-			...base,
-			pts: [
-				{
-					x: -s / 2,
-					y: -s / 2
-				},
-				{
-					x: s / 2,
-					y: -s / 2
-				},
-				{
-					x: s / 2,
-					y: s / 2
-				},
-				{
-					x: -s / 2,
-					y: s / 2
-				},
-				{
-					x: 0,
-					y: 0
-				}
-			].map((p) => ({
-				x: p.x * Math.SQRT2,
-				y: p.y * Math.SQRT2
-			}))
-		};
-		case 6: return grid(3, 2);
-		case 7: return {
-			...base,
-			mode: "ring",
-			nRing: 6,
-			R: s,
-			center: true
-		};
-		case 8: return {
-			...base,
-			pts: [
-				-1,
-				0,
-				1
-			].flatMap((i) => [
-				-1,
-				0,
-				1
-			].map((j) => ({
-				x: i * s,
-				y: j * s
-			}))).filter((p) => !(p.x === 0 && p.y === 0))
-		};
-		case 9: return grid(3, 3);
-		case 10: return {
-			...base,
-			pts: [0, 1].flatMap((j) => [
-				0,
-				1,
-				2,
-				3,
-				4
-			].map((i) => ({
-				x: (i - 2) * s,
-				y: (j - .5) * s
-			})))
-		};
-		case 12: return grid(4, 3);
-		default: {
-			const nx = Math.ceil(Math.sqrt(n));
-			const ny = Math.ceil(n / nx);
-			const pts = [];
-			for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (pts.length < n) pts.push({
-				x: (i - (nx - 1) / 2) * s,
-				y: (j - (ny - 1) / 2) * s
-			});
-			return {
-				...base,
-				pts
-			};
-		}
-	}
 }
 // src/core/pileCap.ts
 /** Desplazamiento de un polígono convexo (antihorario) con esquinas vivas. */
@@ -28583,6 +29026,28 @@ function pointOnPerimeter(poly, t) {
 	return poly[0];
 }
 function analyzePile(inp) {
+	const errs = validatePile(inp);
+	const r = analyzePileCore(inp.geo && Array.isArray(inp.geo.layers) ? {
+		...inp,
+		geo: {
+			...inp.geo,
+			layers: sanitizeLayers(inp.geo.layers)
+		}
+	} : inp);
+	if (!errs.length) return r;
+	return {
+		...r,
+		checks: [{
+			name: INPUT_CHECK,
+			ratio: Infinity,
+			ok: false,
+			detail: errs.join(" ")
+		}, ...r.checks],
+		warnings: [...errs.map((m) => `Dato no válido: ${m}`), ...r.warnings],
+		ok: false
+	};
+}
+function analyzePileCore(inp) {
 	const p = inp.pile;
 	const cap = inp.cap;
 	const pts = pilePositions(inp.layout);
@@ -28598,10 +29063,7 @@ function analyzePile(inp) {
 	const geo = geoCapacity(inp, props, liq);
 	const Eg = groupEfficiency(inp, props.Dp);
 	const QaCeff = geo.QaC * (inp.geo.groupEff && Eg.applicable ? Eg.Eg : 1);
-	const fcap = {
-		x: geom.cx,
-		y: geom.cy
-	};
+	geom.cx, geom.cy;
 	const cols = capColumns(inp).map((c) => {
 		const poly = columnPoly(c.geom, c.x, c.y);
 		return {
@@ -28612,6 +29074,21 @@ function analyzePile(inp) {
 		};
 	});
 	const multi = cols.length > 1;
+	const hFill = Math.max(inp.geo.Df - cap.h, 0);
+	const gFill = isFinite(inp.geo.gammaFill) ? Math.max(inp.geo.gammaFill, 0) : 18;
+	const Acols = cols.reduce((a, c) => a + Math.abs(c.pp.A), 0);
+	const Asoil = Math.max(geom.area - Acols, 0);
+	const Wsoil = gFill * hFill * Asoil;
+	const soilC = Asoil > 1e-9 ? {
+		x: (geom.area * geom.cx - cols.reduce((a, c) => a + Math.abs(c.pp.A) * c.pp.cx, 0)) / Asoil,
+		y: (geom.area * geom.cy - cols.reduce((a, c) => a + Math.abs(c.pp.A) * c.pp.cy, 0)) / Asoil
+	} : {
+		x: geom.cx,
+		y: geom.cy
+	};
+	const Wover = Wcap + Wsoil;
+	const WoverQx = Wcap * geom.cx + Wsoil * soilC.x;
+	const WoverQy = Wcap * geom.cy + Wsoil * soilC.y;
 	const colPoly = cols[0].poly;
 	cols[0].bb;
 	const useSocket = !!geo.rock && inp.geo.layers.length > 0;
@@ -28650,8 +29127,8 @@ function analyzePile(inp) {
 	};
 	const combine = (cb) => {
 		const rs = comboResultant(inp, cb, cap.h);
-		const Pt0 = rs.P + Wcap;
-		const sol = solveReactions(pts, Pt0, rs.Qx + Wcap * fcap.x, rs.Qy + Wcap * fcap.y);
+		const Pt0 = rs.P + Wover;
+		const sol = solveReactions(pts, Pt0, rs.Qx + WoverQx, rs.Qy + WoverQy);
 		const H = Math.hypot(rs.Vx, rs.Vy);
 		const gl = groupLateral(pts, props.Dp, rs.Vx, rs.Vy);
 		let Hi;
@@ -28794,7 +29271,7 @@ function analyzePile(inp) {
 			});
 		}
 	}
-	const rw = solveReactions(pts, Wcap, Wcap * fcap.x, Wcap * fcap.y).R;
+	const rw = solveReactions(pts, Wover, WoverQx, WoverQy).R;
 	const rc = (cb) => {
 		const rs = comboResultant(inp, cb, cap.h);
 		return solveReactions(pts, rs.P, rs.Qx, rs.Qy).R;
@@ -29665,6 +30142,7 @@ function analyzePile(inp) {
 		spanX: multi ? [rect.x0, rect.x1] : lineSpan(capPoly, "x", cpp0.cy, cpp0.cx),
 		spanY: multi ? [rect.y0, rect.y1] : lineSpan(capPoly, "y", cpp0.cx, cpp0.cy),
 		Wcap,
+		Wsoil,
 		props,
 		geo,
 		Eg,
@@ -30793,19 +31271,30 @@ function caseAnalysis(inp, cs) {
 			...ev
 		} : null;
 	};
-	for (let i = 0; i < nE; i++) {
-		const xa = ea + (eb - ea) * i / (nE - 1);
-		for (let j = 0; j < nX; j++) {
-			const xb = xa0 + (xb0 - xa0) * j / (nX - 1);
-			if (xb - xa < minW) continue;
-			for (let k = 0; k < nR; k++) {
-				const t = tryP({
-					xa,
-					xb,
-					psi: psiLo + (psiHi - psiLo) * k / (nR - 1)
-				}, gridMethod);
-				if (t) trials.push(t);
-			}
+	const dLoc = Math.max(.25, .008 * span);
+	const near = md.surface.slice(1, -1).flatMap((v) => [
+		-4,
+		-2,
+		-1,
+		0,
+		1,
+		2,
+		4
+	].map((k) => v.x + k * dLoc));
+	const xsOf = (lo, hi, n) => {
+		const all = [...Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1)), ...near.filter((x) => x > lo + 1e-9 && x < hi - 1e-9)].sort((a, b) => a - b);
+		return all.filter((x, i) => i === 0 || x - all[i - 1] > .4 * dLoc);
+	};
+	const xsE = xsOf(ea, eb, nE), xsX = xsOf(xa0, xb0, nX);
+	for (const xa of xsE) for (const xb of xsX) {
+		if (xb - xa < minW) continue;
+		for (let k = 0; k < nR; k++) {
+			const t = tryP({
+				xa,
+				xb,
+				psi: psiLo + (psiHi - psiLo) * k / (nR - 1)
+			}, gridMethod);
+			if (t) trials.push(t);
 		}
 	}
 	let nValid = trials.length;
@@ -30827,7 +31316,12 @@ function caseAnalysis(inp, cs) {
 		return out;
 	};
 	if (S.refine && trials.length) {
-		for (const s0 of distinct(trials, 4)) {
+		const seeds = distinct(trials, 4);
+		for (const v of md.surface.slice(1, -1)) for (const key of ["xa", "xb"]) {
+			const z = trials.find((t) => Math.abs(t[key] - v.x) < .08 * span);
+			if (z && !seeds.includes(z)) seeds.push(z);
+		}
+		for (const s0 of seeds) {
 			let best = s0;
 			let st = {
 				xa: Math.max((eb - ea) / (nE - 1), .1),
@@ -30865,6 +31359,36 @@ function caseAnalysis(inp, cs) {
 				if (st.xa < .01 && st.xb < .01 && st.psi < .002) break;
 			}
 			trials.push(best);
+		}
+		trials.sort((a, b) => a.F - b.F);
+		for (const s0 of distinct(trials, 4)) {
+			let best = s0;
+			let st = {
+				xa: Math.max(2 * dLoc, .15),
+				xb: Math.max(2 * dLoc, .15),
+				psi: 4 * DEG
+			};
+			for (let lv = 0; lv < 4; lv++) {
+				const c0 = best;
+				for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+					if (!i && !j && !k) continue;
+					const p = {
+						xa: c0.xa + i * st.xa,
+						xb: c0.xb + j * st.xb,
+						psi: c0.psi + k * st.psi
+					};
+					if (!inRange(p.xa, p.xb)) continue;
+					const t = tryP(p, gridMethod);
+					if (t && t.F < best.F - 1e-7) best = t;
+				}
+				st = {
+					xa: st.xa / 2.5,
+					xb: st.xb / 2.5,
+					psi: st.psi / 2.5
+				};
+			}
+			const fin = best === s0 ? null : gridMethod === S.method ? best : tryP(best);
+			if (fin) trials.push(fin);
 		}
 		trials.sort((a, b) => a.F - b.F);
 	}
@@ -30945,8 +31469,8 @@ function caseAnalysis(inp, cs) {
 		});
 	}
 	surfaces.sort((a, b) => a.F - b.F);
-	const Fgov = Math.min(critical?.F ?? Infinity, manual?.F ?? Infinity);
-	const ratio = isFinite(Fgov) ? cs.FSmin / Fgov : 0;
+	const Fa = critical?.F ?? Infinity;
+	const ratio = isFinite(Fa) ? cs.FSmin / Fa : 0;
 	return {
 		case: cs,
 		critical,
@@ -30954,7 +31478,7 @@ function caseAnalysis(inp, cs) {
 		surfaces,
 		nTrials,
 		nValid,
-		ok: isFinite(Fgov) ? Fgov >= cs.FSmin - 1e-9 : true,
+		ok: isFinite(Fa) ? Fa >= cs.FSmin - 1e-9 : true,
 		ratio
 	};
 }
@@ -30983,12 +31507,15 @@ function analyzeSlope(inp) {
 			ok: r.ok,
 			detail: `FS = ${c.F.toFixed(3)} (${label}) ${r.ok ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}${r.case.kh || r.case.kv ? ` · kh = ${r.case.kh}, kv = ${r.case.kv}` : ""}; ${c.kind === "poly" ? "superficie no circular; " : ""}Fellenius ${c.fs.fellenius.toFixed(3)}, Bishop ${c.fs.bishop.toFixed(3)}, Janbu ${c.fs.janbu.toFixed(3)}${sp !== null ? `, Spencer ${sp.toFixed(3)}` : ""}`
 		});
-		if (r.manual) checks.push({
-			name: `Talud · ${r.case.name} (superficie del usuario)`,
-			ratio: r.case.FSmin / r.manual.F,
-			ok: r.manual.F >= r.case.FSmin - 1e-9,
-			detail: `${surfaceLabel(r.manual)}: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}`
-		});
+		if (r.manual) {
+			if (r.manual.F < c.F - 5e-4) warnings.push(`${r.case.name}: la superficie del usuario (FS = ${r.manual.F.toFixed(3)}) es más crítica que la hallada por la búsqueda automática (FS = ${c.F.toFixed(3)}); amplíe la búsqueda (más entradas, salidas y radios) o use esa superficie como referencia.`);
+			checks.push({
+				name: `Talud · ${r.case.name} (superficie del usuario)`,
+				ratio: r.case.FSmin / r.manual.F,
+				ok: r.manual.F >= r.case.FSmin - 1e-9,
+				detail: `${surfaceLabel(r.manual)}: FS = ${r.manual.F.toFixed(3)} (${label}) ${r.manual.F >= r.case.FSmin - 1e-9 ? "≥" : "<"} ${r.case.FSmin.toFixed(2)}`
+			});
+		}
 		const md = buildModel(inp, r.case.water);
 		const edge = .01 * (md.x1 - md.x0) + .05;
 		if (Math.abs(c.xEntry - inp.surface[0].x) < edge || Math.abs(c.xEntry - inp.surface[inp.surface.length - 1].x) < edge || Math.abs(c.xExit - inp.surface[0].x) < edge || Math.abs(c.xExit - inp.surface[inp.surface.length - 1].x) < edge) warnings.push(`${r.case.name}: la superficie crítica llega al borde del modelo; amplíe la geometría (o los límites de búsqueda) para confirmar que no hay superficies más críticas.`);
@@ -32233,8 +32760,12 @@ function examplePiles() {
 	return [
 		{
 			title: "Cabezal de 4 pilotes de concreto",
-			desc: "Pilotes preexcavados Ø50 cm de 18 m, columna 50×50 cm con momento sísmico.",
-			make: () => defaultPileInput("concrete")
+			desc: "Pilotes preexcavados Ø55 cm de 18 m, columna 50×50 cm con momento sísmico y relleno sobre el cabezal.",
+			make: () => {
+				const i = defaultPileInput("concrete");
+				i.pile.D = .55;
+				return i;
+			}
 		},
 		{
 			title: "Cabezal con pilotes preexcavados en roca (socket)",
@@ -34556,7 +35087,7 @@ function pileBlocks(inp, res, fmt, d) {
 	d.p(`Esta memoria presenta el análisis y diseño del grupo de ${res.n} ${kind}${res.n > 1 ? "s" : ""} y del cabezal «${inp.name}»${multi ? `, que recibe ${cols.length} columnas (${cols.map((c) => c.name).join(", ")})` : ""}. Se determina la reacción de cada pilote con el método elástico del cabezal rígido, se verifican la capacidad geotécnica y estructural de los pilotes (compresión, tracción, flexión por carga lateral y cortante) y se diseña el cabezal por flexión, cortante y punzonamiento según ACI 318.`, { align: "justify" });
 	d.h2("Normas y referencias");
 	d.bullets([
-		"ACI 318-14 / 318-19: concreto estructural; cap. 13 (cimentaciones sobre pilotes) y cap. 22 (cortante y punzonamiento).",
+		`${inp.cap.code === "ACI318_19" ? "ACI 318-19 (cortante con efecto de tamaño)" : "ACI 318-14 / NSR-10"}: concreto estructural; cap. 13 (cimentaciones sobre pilotes) y cap. 22 (cortante y punzonamiento). Puntales y tirantes: ACI 318-19, cap. 23.`,
 		steel ? "AISC 360: Specification for Structural Steel Buildings, método LRFD (cap. E, F, H)." : "ACI 318: resistencia de elementos a compresión con flexión (diagrama de interacción por compatibilidad de deformaciones).",
 		"API RP 2GEO / Bowles / Das: capacidad de carga axial de pilotes (método α para arcillas, método β / K·tanδ para arenas).",
 		"Matlock y Reese (1961): pilotes cargados lateralmente con módulo de reacción creciente linealmente nh.",
@@ -34623,6 +35154,7 @@ function pileBlocks(inp, res, fmt, d) {
 		["f′c / fy del cabezal", `${u("stress", cap.fc, 1)} / ${u("stress", cap.fy, 0)}`],
 		["Recubrimiento / penetración del pilote", `${u("lencm", cap.cover, 1)} / ${u("lencm", cap.embed, 1)}`],
 		["Peso propio del cabezal", u("force", res.Wcap, 1)],
+		["Peso del relleno sobre el cabezal", u("force", res.Wsoil, 1)],
 		["Separación mínima entre pilotes", `${u("len", res.minSpacing, 2)} (${f(res.minSpacing / res.props.Dp, 1)}·D)`]
 	], 2);
 	if (cap.shape !== "rect" || cap.cornerR > 0) d.table([
@@ -34795,7 +35327,7 @@ function pileBlocks(inp, res, fmt, d) {
 	if (res.Eg.applicable) d.p(`Eficiencia de grupo (Converse–Labarre): Eg = ${f(res.Eg.Eg, 3)}${inp.geo.groupEff ? `; Qa del grupo = ${u("force", res.QaCeff, 0)} por pilote.` : " (informativa, no aplicada a la capacidad)."}`);
 	d.h1("Reacciones en los pilotes");
 	d.eq([
-		"Ptot = P + Wcabezal",
+		"Ptot = P + Wcabezal + Wrelleno   (Wrelleno = γ·(Df − h)·(Acabezal − Acolumnas))",
 		"Ri = Ptot/n + a·(xi − x̄) + b·(yi − ȳ)",
 		"Σ Ri (xi − x̄) = Qx − Ptot·x̄ ;  Σ Ri (yi − ȳ) = Qy − Ptot·ȳ",
 		"Qx = P·xc + My + Vx·h + W·xW ;  Qy = P·yc + Mx + Vy·h + W·yW"
@@ -35162,7 +35694,7 @@ function pileBlocks(inp, res, fmt, d) {
 		caption: "Tabla. Diseño por flexión del cabezal"
 	});
 	d.h2("Cortante en una dirección");
-	d.eq(["Vu = Σ Ri · fi  (pilotes más allá de la sección a d de la cara)", "φVc = 0.75·0.17·λ·√f′c·bw·d  (ACI 318-14)  ó  0.66·λs·λ·ρw^(1/3)·√f′c·bw·d  (ACI 318-19)"], "Ecuaciones");
+	d.eq(["Vu = Σ Ri · fi  (pilotes más allá de la sección a d de la cara)", inp.cap.code === "ACI318_19" ? "φVc = 0.75·min[0.66·λs·λ·ρw^(1/3)·√f′c ; 0.42·λ·√f′c]·bw·d  (ACI 318-19)" : "φVc = 0.75·0.17·λ·√f′c·bw·d  (ACI 318-14)"], "Ecuaciones");
 	d.table([
 		"Dirección",
 		"bw (m)",
@@ -35872,7 +36404,7 @@ function footingBlocks(inp, res, fmt, d) {
 		"ΣQx = Σ(P·x + My + Vx·Df) + Σ(W·x_W)      ΣQy = Σ(P·y + Mx + Vy·Df) + Σ(W·y_W)",
 		"Equilibrio: ∫q dA = ΣV ;  ∫q·x dA = ΣQx ;  ∫q·y dA = ΣQy ,  con q = q0 + a·x + b·y  y  q ≥ 0",
 		"Deslizamiento: FS = (μ·ΣV + c·Ac) / √(ΣVx² + ΣVy²)",
-		"Volcamiento: FS = Σ(P·brazo respecto a la arista de volcamiento) / M_vuelco  (la arista es la tangente al cierre convexo de la zapata en la dirección del momento de vuelco)"
+		"Volcamiento: FS = M_estabilizante / M_vuelco respecto a la arista de volcamiento (tangente al cierre convexo de la zapata). M_estabilizante = Σ(pesos y cargas de compresión · brazo); M_vuelco = Σ(M + V·Df) + Σ(cargas de tracción · brazo). Se toma la dirección con el menor FS"
 	], "Fórmulas");
 	d.h2("Resultados por combinación");
 	d.table([
@@ -35979,7 +36511,7 @@ function footingBlocks(inp, res, fmt, d) {
 	const worstOt = res.service.filter((s) => isFinite(s.FSot)).sort((a, b) => b.reqOT / b.FSot - a.reqOT / a.FSot)[0];
 	if (worstSl) {
 		d.h2("Deslizamiento y volcamiento");
-		d.eq([`Deslizamiento (${worstSl.combo.name}): FS = (μ·ΣV + c·Ac)/H = (${f(inp.mu, 2)} × ${n("force", worstSl.Ptot, 1)} + ${n("press", inp.adhesion, 1)} × ${f(worstSl.sol.contactArea, 2)}) / ${n("force", worstSl.H, 1)} = ${f(worstSl.FSsl, 2)}  ${worstSl.FSsl >= worstSl.reqSL ? "≥" : "<"}  ${f(worstSl.reqSL, 2)}`, ...worstOt ? [`Volcamiento (${worstOt.combo.name}): FS = ${f(worstOt.FSot, 2)}  ${worstOt.FSot >= worstOt.reqOT ? "≥" : "<"}  ${f(worstOt.reqOT, 2)}`] : []]);
+		d.eq([`Deslizamiento (${worstSl.combo.name}): FS = (μ·ΣV + c·Ac)/H = (${f(inp.mu, 2)} × ${n("force", worstSl.Ptot, 1)} + ${n("press", inp.adhesion, 1)} × ${f(worstSl.sol.contactArea, 2)}) / ${n("force", worstSl.H, 1)} = ${f(worstSl.FSsl, 2)}  ${worstSl.FSsl >= worstSl.reqSL ? "≥" : "<"}  ${f(worstSl.reqSL, 2)}`, ...worstOt ? [`Volcamiento (${worstOt.combo.name}): FS = ${fmt.u("moment", worstOt.Mres)} / ${fmt.u("moment", worstOt.Mot)} = ${f(worstOt.FSot, 2)}  ${worstOt.FSot >= worstOt.reqOT ? "≥" : "<"}  ${f(worstOt.reqOT, 2)}`] : []]);
 	}
 	d.h1("Diseño estructural del concreto reforzado");
 	d.h2("Peralte efectivo y cuantías mínimas");
@@ -37133,7 +37665,7 @@ function wallBlocks(res, fmt, d) {
 	d.h2("Objeto y alcance");
 	d.p(`Esta memoria presenta el análisis de estabilidad y el diseño estructural del muro de retención «${inp.name}», tipología: ${typeLabel.toLowerCase()}. Se determinan los empujes de tierra (${res.earth.mode === "virtual" ? atRest ? "en reposo" : "Rankine" : "Coulomb"}${inp.seismic.on ? " y Mononobe–Okabe para sismo" : ""}), se verifican el volcamiento, el deslizamiento y las presiones sobre el suelo, y se dimensiona el refuerzo o se verifican los esfuerzos de cada elemento. Todos los valores son por metro lineal de muro.`, { align: "justify" });
 	d.h2("Normas y referencias");
-	const refs = ["ACI 318 (diseño de concreto reforzado y concreto simple) y ASCE 7 (combinaciones de carga).", "Bowles, J.E., Foundation Analysis and Design; Das, B.M., Principles of Foundation Engineering (empuje de tierras, estabilidad y capacidad portante)."];
+	const refs = [`${inp.mat.code === "ACI318_19" ? "ACI 318-19 (cortante con efecto de tamaño)" : "ACI 318-14 / NSR-10"} (diseño de concreto reforzado y concreto simple) y ASCE 7 (combinaciones de carga).`, "Bowles, J.E., Foundation Analysis and Design; Das, B.M., Principles of Foundation Engineering (empuje de tierras, estabilidad y capacidad portante)."];
 	if (isMasonry(inp.type)) refs.push("TMS 402 / ACI 530 (diseño de mampostería).");
 	if (inp.seismic.on) refs.push("Okabe (1926), Mononobe y Matsuo (1929); Seed y Whitman (1970): empuje sísmico del suelo.");
 	d.bullets(refs);

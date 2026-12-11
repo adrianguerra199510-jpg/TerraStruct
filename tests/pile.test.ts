@@ -203,8 +203,8 @@ describe('revisión a tracción', () => {
     expect(r.tension.any).toBe(true);
     expect(r.tension.Tu).toBeGreaterThan(100);
     for (const k of [/tracción pura/, /anclaje de las barras/, /extracción/]) expect(r.checks.some((c) => k.test(c.name))).toBe(true);
-    // My,base = 1700 + 140·1.1 = 1854;  ΔR = 1854·0.75/(4·0.75²) = 618;  Tu = 618 − 600/4 − 0.9·Wcab/4
-    expect(r.tension.Tu).toBeCloseTo(618 - 150 - (0.9 * r.Wcap) / 4, 6);
+    // My,base = 1700 + 140·1.1 = 1854;  ΔR = 1854·0.75/(4·0.75²) = 618;  Tu = 618 − 600/4 − 0.9·(Wcab + Wrelleno)/4
+    expect(r.tension.Tu).toBeCloseTo(618 - 150 - (0.9 * (r.Wcap + r.Wsoil)) / 4, 6);
   });
   it('carga neta de tracción activa el levantamiento del grupo y los pilotes de acero piden pernos', () => {
     const inp = defaultPileInput('hpile');

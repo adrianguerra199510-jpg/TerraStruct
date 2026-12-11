@@ -1116,7 +1116,7 @@ function counterfortDesign(g: WallGeom, uls: { label: string; res: CaseResult }[
   // Cortante de la losa de la pantalla en el borde de los contrafuertes (a d de la cara)
   const sw = stemSlab[0];
   const stemVu = (sw.wu * (Ls / 2 - sw.d));
-  const stemCapVc = mas ? masonryVn(1, sw.d, Math.max(sw.MuNeg, 1e-6), Math.max(stemVu, 1e-6), m.fm) : oneWayVc(1, sw.d, m.fc, 0.003, 'ACI318_14', m.lambda).Vc;
+  const stemCapVc = mas ? masonryVn(1, sw.d, Math.max(sw.MuNeg, 1e-6), Math.max(stemVu, 1e-6), m.fm) : oneWayVc(1, sw.d, m.fc, (sw.AsNeg * 1e-4) / Math.max(sw.d, 1e-6), m.code, m.lambda).Vc;
   const stemShear = { Vu: stemVu, phiVc: phiV * stemCapVc, ratio: stemVu / (phiV * stemCapVc) };
   const tAvg = (inp.tTop + inp.tBot) / 2;
   // Flexión vertical de la pantalla (acción en dos direcciones): la carga se reparte entre las franjas
@@ -1172,6 +1172,7 @@ function counterfortDesign(g: WallGeom, uls: { label: string; res: CaseResult }[
     const b = internal ? bf : tc;
     const fr = flex(Mcf, b, dcf);
     const AsReq = isFinite(fr.As) ? fr.As : 1e6;
+    // Elemento con estribos (Av ≥ Av,mín): Vc = 0.17·λ·√f′c·bw·d es válido en ACI 318-14 y en 318-19 (tabla 22.5.5.1 a).
     const capVc = mas ? masonryVn(tc, dcf, Math.max(Mcf, 1e-6), Math.max(Vcf, 1e-6), m.fm) : oneWayVc(tc, dcf, m.fc, 0.005, 'ACI318_14', m.lambda).Vc;
     const Vs = Math.max(Vcf / phiV - capVc, 0);
     const AvMin = mas ? 0.0007 * tc * 1e4 : (Math.max(0.062 * Math.sqrt(m.fc), 0.35) * tc) / m.fy * 1e4; // cm²/m

@@ -29,8 +29,8 @@ describe('cabezal con varias columnas', () => {
     expect(rs.Qx).toBeCloseTo(600 * (-1.5 + 0 + 1.5) + 3 * 40, 9);
     const r = analyzePile(inp);
     const u = r.ultimate[0];
-    // equilibrio: Σ R = P + Wcap y momento alrededor de y
-    expect(u.R.reduce((a, b) => a + b, 0)).toBeCloseTo(1800 + r.Wcap, 6);
+    // equilibrio: Σ R = P + Wcap + Wrelleno (TS-P19: el suelo sobre el cabezal también carga los pilotes)
+    expect(u.R.reduce((a, b) => a + b, 0)).toBeCloseTo(1800 + r.Wcap + r.Wsoil, 6);
   });
 
   it('acepta 3, 4 y 5 columnas y revisa el punzonamiento de cada una', () => {

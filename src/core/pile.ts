@@ -8,6 +8,7 @@ import { capGeometry, lineSpan } from './pileCap';
 import { stmDesign, StmResult } from './pileSTM';
 import { liquefaction, settlement, groupLateral, effectiveStressProfile, layerIndexAt, LiqResult, SettleResult, GroupLateral } from './pileExtra';
 import { socketLateralUnit, SocketLatUnit } from './pileSocketLateral';
+import { validatePile, sanitizeLayers, INPUT_CHECK } from './validate';
 import { PileProps, pileProps, concretePhiMn, concreteShear, concreteSteelRatio, steelCapacity, steelInteraction, lateralPile, SteelCap, Lateral } from './pileStruct';
 
 export interface PCheck {
@@ -376,6 +377,8 @@ export interface PileResults {
   spanX: [number, number];
   spanY: [number, number];
   Wcap: number;
+  /** peso del suelo sobre el cabezal, kN */
+  Wsoil: number;
   props: PileProps;
   geo: GeoResult;
   Eg: { Eg: number; applicable: boolean };
@@ -472,6 +475,19 @@ function pointOnPerimeter(poly: Pt[], t: number): Pt {
 }
 
 export function analyzePile(inp: PileInput): PileResults {
+  const errs = validatePile(inp);
+  // los valores obligatorios que faltan se llevan a 0 para no propagar NaN; el error queda informado en «Datos de entrada»
+  const r = analyzePileCore(inp.geo && Array.isArray(inp.geo.layers) ? { ...inp, geo: { ...inp.geo, layers: sanitizeLayers(inp.geo.layers) } } : inp);
+  if (!errs.length) return r;
+  return {
+    ...r,
+    checks: [{ name: INPUT_CHECK, ratio: Infinity, ok: false, detail: errs.join(' ') }, ...r.checks],
+    warnings: [...errs.map((m) => `Dato no válido: ${m}`), ...r.warnings],
+    ok: false,
+  };
+}
+
+function analyzePileCore(inp: PileInput): PileResults {
   const p = inp.pile;
   const cap = inp.cap;
   const pts = pilePositions(inp.layout);
@@ -493,6 +509,18 @@ export function analyzePile(inp: PileInput): PileResults {
     return { ...c, poly, bb: bbox(poly), pp: polyProps(poly) };
   });
   const multi = cols.length > 1;
+  // suelo sobre el cabezal (de su cara superior al terreno), descontando las columnas: carga los pilotes junto con el cabezal
+  const hFill = Math.max(inp.geo.Df - cap.h, 0);
+  const gFill = isFinite(inp.geo.gammaFill) ? Math.max(inp.geo.gammaFill, 0) : 18;
+  const Acols = cols.reduce((a, c) => a + Math.abs(c.pp.A), 0);
+  const Asoil = Math.max(geom.area - Acols, 0);
+  const Wsoil = gFill * hFill * Asoil;
+  const soilC = Asoil > 1e-9
+    ? { x: (geom.area * geom.cx - cols.reduce((a, c) => a + Math.abs(c.pp.A) * c.pp.cx, 0)) / Asoil, y: (geom.area * geom.cy - cols.reduce((a, c) => a + Math.abs(c.pp.A) * c.pp.cy, 0)) / Asoil }
+    : { x: geom.cx, y: geom.cy };
+  const Wover = Wcap + Wsoil;
+  const WoverQx = Wcap * geom.cx + Wsoil * soilC.x;
+  const WoverQy = Wcap * geom.cy + Wsoil * soilC.y;
   const colPoly = cols[0].poly;
   const cbb = cols[0].bb;
 
@@ -521,8 +549,8 @@ export function analyzePile(inp: PileInput): PileResults {
   // ---------- reacciones por combinación
   const combine = (cb: PileCombo): ComboRes => {
     const rs = comboResultant(inp, cb, cap.h);
-    const Pt0 = rs.P + Wcap;
-    const sol = solveReactions(pts, Pt0, rs.Qx + Wcap * fcap.x, rs.Qy + Wcap * fcap.y);
+    const Pt0 = rs.P + Wover;
+    const sol = solveReactions(pts, Pt0, rs.Qx + WoverQx, rs.Qy + WoverQy);
     const H = Math.hypot(rs.Vx, rs.Vy);
     // reparto lateral con efecto de grupo: mismo desplazamiento en todos los pilotes, rigidez ∝ (p·nh)^0.6
     const gl = groupLateral(pts, props.Dp, rs.Vx, rs.Vy);
@@ -605,7 +633,7 @@ export function analyzePile(inp: PileInput): PileResults {
   }
 
   // ---------- reacciones del peso propio del cabezal (para la parte estructural del pilote)
-  const rw = solveReactions(pts, Wcap, Wcap * fcap.x, Wcap * fcap.y).R;
+  const rw = solveReactions(pts, Wover, WoverQx, WoverQy).R;
   const rc = (cb: PileCombo) => {
     const rs = comboResultant(inp, cb, cap.h);
     return solveReactions(pts, rs.P, rs.Qx, rs.Qy).R;
@@ -1064,7 +1092,7 @@ export function analyzePile(inp: PileInput): PileResults {
   const ok = checks.every((c) => c.ok || c.advisory);
   return {
     ok, checks, warnings, pts, n, capRect: rect, capPoly, capArea: geom.area, capCentroid: { x: geom.cx, y: geom.cy },
-    spanX: multi ? [rect.x0, rect.x1] : lineSpan(capPoly, 'x', cpp0.cy, cpp0.cx), spanY: multi ? [rect.y0, rect.y1] : lineSpan(capPoly, 'y', cpp0.cx, cpp0.cy), Wcap, props, geo, Eg, QaCeff, service, ultimate, steel, conc, worstC, worstT, shear,
+    spanX: multi ? [rect.x0, rect.x1] : lineSpan(capPoly, 'x', cpp0.cy, cpp0.cx), spanY: multi ? [rect.y0, rect.y1] : lineSpan(capPoly, 'y', cpp0.cx, cpp0.cy), Wcap, Wsoil, props, geo, Eg, QaCeff, service, ultimate, steel, conc, worstC, worstT, shear,
     lateral: { y: worstY?.lat.y ?? 0, combo: worstY?.combo.name ?? '—', T: worstY?.lat.T ?? Tlen, Ld: worstY?.lat.Ld ?? Ldlen, model: useSocket ? 'socket' : 'matlock', socket: useSocket ? (worstY?.lat.socket ?? scaleLat(unitOf(1), 0).socket) : undefined },
     minSpacing: isFinite(minSp) ? minSp : 0, flexX: dx.flex, flexY: dy.flex, shearX: dx.sh, shearY: dy.sh, punch: pu, punches, cols: cols.map((c) => ({ name: c.name, x: c.x, y: c.y, poly: c.poly })), pilePunch, stm, tension, liq, settle, deep, dX, dY,
     concreteVolume: geom.area * cap.h, pileLength: n * p.L,

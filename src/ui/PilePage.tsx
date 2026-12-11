@@ -738,6 +738,7 @@ function GeoEditor({ data, onChange }: { data: PileInput; onChange: (f: PileInpu
             <Num label="FS a tracción" value={g.FSt} onChange={(v) => set({ FSt: v })} min={1} />
             <Num label="η fricción en tracción" value={g.etaT} onChange={(v) => set({ etaT: v })} min={0} max={1} />
             <Num label="Prof. base del cabezal Df" q="len" value={g.Df} onChange={(v) => set({ Df: v })} min={0} />
+            <Num label="γ del relleno sobre el cabezal" q="uw" value={g.gammaFill} onChange={(v) => set({ gammaFill: v })} min={0} hint="Peso del suelo entre la cara superior del cabezal y el terreno (Df − h); se suma a las reacciones" />
             <Num label="qb máximo" q="press" value={g.qbMax} onChange={(v) => set({ qbMax: v })} min={100} />
             <Num label="Asentamiento admisible del grupo" unit="mm" value={+(g.sAllow * 1000).toFixed(1)} onChange={(v) => set({ sAllow: v / 1000 })} min={5} />
             <Num label="Punta en roca: fracción movilizada" value={g.socketQbMob} onChange={(v) => set({ socketQbMob: v })} min={0} max={1} hint="Compatibilidad fuste–punta en servicio" />

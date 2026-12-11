@@ -145,7 +145,7 @@ export function footingBlocks(inp: FootingInput, res: FootingResults, fmt: Fmt, 
       'ΣQx = Σ(P·x + My + Vx·Df) + Σ(W·x_W)      ΣQy = Σ(P·y + Mx + Vy·Df) + Σ(W·y_W)',
       'Equilibrio: ∫q dA = ΣV ;  ∫q·x dA = ΣQx ;  ∫q·y dA = ΣQy ,  con q = q0 + a·x + b·y  y  q ≥ 0',
       'Deslizamiento: FS = (μ·ΣV + c·Ac) / √(ΣVx² + ΣVy²)',
-      'Volcamiento: FS = Σ(P·brazo respecto a la arista de volcamiento) / M_vuelco  (la arista es la tangente al cierre convexo de la zapata en la dirección del momento de vuelco)',
+      'Volcamiento: FS = M_estabilizante / M_vuelco respecto a la arista de volcamiento (tangente al cierre convexo de la zapata). M_estabilizante = Σ(pesos y cargas de compresión · brazo); M_vuelco = Σ(M + V·Df) + Σ(cargas de tracción · brazo). Se toma la dirección con el menor FS',
     ],
     'Fórmulas',
   );
@@ -202,7 +202,7 @@ export function footingBlocks(inp: FootingInput, res: FootingResults, fmt: Fmt, 
     d.h2('Deslizamiento y volcamiento');
     d.eq([
       `Deslizamiento (${worstSl.combo.name}): FS = (μ·ΣV + c·Ac)/H = (${f(inp.mu, 2)} × ${n('force', worstSl.Ptot, 1)} + ${n('press', inp.adhesion, 1)} × ${f(worstSl.sol.contactArea, 2)}) / ${n('force', worstSl.H, 1)} = ${f(worstSl.FSsl, 2)}  ${worstSl.FSsl >= worstSl.reqSL ? '≥' : '<'}  ${f(worstSl.reqSL, 2)}`,
-      ...(worstOt ? [`Volcamiento (${worstOt.combo.name}): FS = ${f(worstOt.FSot, 2)}  ${worstOt.FSot >= worstOt.reqOT ? '≥' : '<'}  ${f(worstOt.reqOT, 2)}`] : []),
+      ...(worstOt ? [`Volcamiento (${worstOt.combo.name}): FS = ${fmt.u('moment', worstOt.Mres)} / ${fmt.u('moment', worstOt.Mot)} = ${f(worstOt.FSot, 2)}  ${worstOt.FSot >= worstOt.reqOT ? '≥' : '<'}  ${f(worstOt.reqOT, 2)}`] : []),
     ]);
   }
 
